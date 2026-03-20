@@ -1,4 +1,24 @@
 # Paprika
+# Mini Transport Tycoon
+
+## Tech Stack
+- Java 17
+- JavaFX
+- Maven
+- JUnit 5
+
+## Run
+
+```bash
+mvn clean javafx:run
+
+## Test locally
+
+
+First check Maven exists:
+
+```bash
+mvn -version
 
 
 
