@@ -2,7 +2,7 @@
 # Mini Transport Tycoon
 
 ## Tech Stack
-- Java 17
+- Java 
 - JavaFX
 - Maven
 - JUnit 5
@@ -11,7 +11,7 @@
 
 ```bash
 mvn clean javafx:run
-
+```
 ## Test locally
 
 
@@ -19,7 +19,7 @@ First check Maven exists:
 
 ```bash
 mvn -version
-
+```
 
 
 ## Getting started
