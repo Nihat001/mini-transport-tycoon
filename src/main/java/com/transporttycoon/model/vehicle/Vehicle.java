@@ -1,5 +1,7 @@
 package com.transporttycoon.model.vehicle;
 
+import com.transporttycoon.model.route.Route;
+
 /**
  * Base class for all vehicles in the game.
  * Handles movement, cargo loading/unloading, and vehicle status tracking.
@@ -14,6 +16,7 @@ public abstract class Vehicle {
     private double positionY;
     private VehicleStatus status;
     private double maintenanceCost;
+    private Route assignedRoute;
 
     /**
      * Initialize a new vehicle with its properties.
@@ -37,6 +40,7 @@ public abstract class Vehicle {
         this.positionY = y;
         this.currentLoad = 0;
         this.status = VehicleStatus.IDLE;
+        this.assignedRoute = null;
     }
 
     /**
@@ -161,6 +165,24 @@ public abstract class Vehicle {
      */
     public void setStatus(VehicleStatus status) {
         this.status = status;
+    }
+
+    /**
+     * Get assigned route for this vehicle.
+     *
+     * @return the assigned route, or null if no route assigned
+     */
+    public Route getAssignedRoute() {
+        return assignedRoute;
+    }
+
+    /**
+     * Assign a route to this vehicle.
+     *
+     * @param route the route to assign
+     */
+    public void setAssignedRoute(Route route) {
+        this.assignedRoute = route;
     }
 
     /**
