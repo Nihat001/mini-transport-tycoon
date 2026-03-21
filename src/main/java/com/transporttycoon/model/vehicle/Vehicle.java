@@ -1,0 +1,223 @@
+package com.transporttycoon.model.vehicle;
+
+/**
+ * Base class for all vehicles in the game.
+ * Handles movement, cargo loading/unloading, and vehicle status tracking.
+ */
+public abstract class Vehicle {
+    private String id;
+    private VehicleType type;
+    private double speed;
+    private int capacity;
+    private int currentLoad;
+    private double positionX;
+    private double positionY;
+    private VehicleStatus status;
+    private double maintenanceCost;
+
+    /**
+     * Initialize a new vehicle with its properties.
+     *
+     * @param id unique identifier for the vehicle
+     * @param type the type of vehicle (Truck, Bus)
+     * @param speed movement speed in tiles per second
+     * @param capacity max cargo/passenger capacity
+     * @param maintenanceCost cost per time unit for maintenance
+     * @param x initial X position on map
+     * @param y initial Y position on map
+     */
+    public Vehicle(String id, VehicleType type, double speed, int capacity,
+                   double maintenanceCost, double x, double y) {
+        this.id = id;
+        this.type = type;
+        this.speed = speed;
+        this.capacity = capacity;
+        this.maintenanceCost = maintenanceCost;
+        this.positionX = x;
+        this.positionY = y;
+        this.currentLoad = 0;
+        this.status = VehicleStatus.IDLE;
+    }
+
+    /**
+     * Get unique identifier for this vehicle.
+     *
+     * @return the vehicle ID
+     */
+    public String getId() {
+        return id;
+    }
+
+    /**
+     * Get the type of this vehicle.
+     *
+     * @return the vehicle type
+     */
+    public VehicleType getType() {
+        return type;
+    }
+
+    /**
+     * Get movement speed in tiles per second.
+     *
+     * @return the speed value
+     */
+    public double getSpeed() {
+        return speed;
+    }
+
+    /**
+     * Get maximum cargo/passenger capacity.
+     *
+     * @return capacity units
+     */
+    public int getCapacity() {
+        return capacity;
+    }
+
+    /**
+     * Get current cargo/passenger load.
+     *
+     * @return current load amount
+     */
+    public int getCurrentLoad() {
+        return currentLoad;
+    }
+
+    /**
+     * Set current load amount.
+     *
+     * @param load the new load amount
+     * @throws IllegalArgumentException if load is negative or exceeds capacity
+     */
+    public void setCurrentLoad(int load) {
+        if (load < 0 || load > capacity) {
+            throw new IllegalArgumentException(
+                    "Load must be between 0 and " + capacity + ", got: " + load);
+        }
+        this.currentLoad = load;
+    }
+
+    /**
+     * Get current X position on map.
+     *
+     * @return X coordinate
+     */
+    public double getPositionX() {
+        return positionX;
+    }
+
+    /**
+     * Set X position on map.
+     *
+     * @param x the new X coordinate
+     */
+    public void setPositionX(double x) {
+        this.positionX = x;
+    }
+
+    /**
+     * Get current Y position on map.
+     *
+     * @return Y coordinate
+     */
+    public double getPositionY() {
+        return positionY;
+    }
+
+    /**
+     * Set Y position on map.
+     *
+     * @param y the new Y coordinate
+     */
+    public void setPositionY(double y) {
+        this.positionY = y;
+    }
+
+    /**
+     * Set position on map.
+     *
+     * @param x the new X coordinate
+     * @param y the new Y coordinate
+     */
+    public void setPosition(double x, double y) {
+        this.positionX = x;
+        this.positionY = y;
+    }
+
+    /**
+     * Get current vehicle status.
+     *
+     * @return the current status
+     */
+    public VehicleStatus getStatus() {
+        return status;
+    }
+
+    /**
+     * Set vehicle status.
+     *
+     * @param status the new status
+     */
+    public void setStatus(VehicleStatus status) {
+        this.status = status;
+    }
+
+    /**
+     * Get maintenance cost per time unit.
+     *
+     * @return the maintenance cost
+     */
+    public double getMaintenanceCost() {
+        return maintenanceCost;
+    }
+
+    /**
+     * Load cargo/passengers onto vehicle.
+     *
+     * @param amount amount to load
+     * @return actual amount loaded (may be less if at capacity)
+     */
+    public int load(int amount) {
+        int space = capacity - currentLoad;
+        int loaded = Math.min(space, amount);
+        currentLoad += loaded;
+        return loaded;
+    }
+
+    /**
+     * Unload cargo/passengers from vehicle.
+     *
+     * @param amount amount to unload
+     * @return actual amount unloaded
+     */
+    public int unload(int amount) {
+        int toUnload = Math.min(currentLoad, amount);
+        currentLoad -= toUnload;
+        return toUnload;
+    }
+
+    /**
+     * Check if the vehicle is at full capacity.
+     *
+     * @return true if at capacity, false otherwise
+     */
+    public boolean isFull() {
+        return currentLoad >= capacity;
+    }
+
+    /**
+     * Check if the vehicle is empty.
+     *
+     * @return true if carrying no cargo/passengers, false otherwise
+     */
+    public boolean isEmpty() {
+        return currentLoad == 0;
+    }
+
+    @Override
+    public String toString() {
+        return type + " [" + id + "] @ (" + positionX + ", " + positionY + ") - "
+                + status + " (" + currentLoad + "/" + capacity + ")";
+    }
+}
