@@ -1,5 +1,7 @@
 package com.transporttycoon;
 
+import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.ui.MapView;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
@@ -7,17 +9,22 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 public class MainApp extends Application {
 
+    /**
+     * JavaFX application entry point.
+     *
+     * @param stage the primary stage for this application
+     */
     @Override
     public void start(Stage stage) {
         BorderPane root = new BorderPane();
 
         Label titleLabel = new Label("Mini Transport Tycoon");
+        titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
         Label moneyLabel = new Label("Money: $100000");
 
         HBox topBar = new HBox(20, titleLabel, moneyLabel);
@@ -31,20 +38,23 @@ public class MainApp extends Application {
                 new Button("Select Tool")
         );
         toolBar.setPadding(new Insets(10));
+        toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
-        StackPane mapPlaceholder = new StackPane(new Label("Map View Placeholder"));
-        mapPlaceholder.setStyle("-fx-border-color: black; -fx-background-color: #d9ead3;");
+        // Create a sample game map (placeholder)
+        GameMap gameMap = new GameMap(20, 15); // 20x15 tiles
+        MapView mapView = new MapView();
+        mapView.setGameMap(gameMap);
 
         VBox infoPanel = new VBox(10,
                 new Label("Object Info"),
                 new Label("Select a tile or object...")
         );
         infoPanel.setPadding(new Insets(10));
-        infoPanel.setStyle("-fx-border-color: gray;");
+        infoPanel.setStyle("-fx-border-color: gray; -fx-background-color: #ffffff;");
 
         root.setTop(topBar);
         root.setLeft(toolBar);
-        root.setCenter(mapPlaceholder);
+        root.setCenter(mapView);
         root.setRight(infoPanel);
 
         Scene scene = new Scene(root, 1200, 700);
