@@ -1,5 +1,7 @@
 package com.transporttycoon;
 
+import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.ui.MapView;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
@@ -7,7 +9,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
@@ -46,8 +47,10 @@ public class MainApp extends Application {
         toolBar.setPadding(new Insets(10));
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
-        StackPane mapPlaceholder = new StackPane(new Label("Map View Placeholder"));
-        mapPlaceholder.setStyle("-fx-border-color: black; -fx-background-color: #d9ead3;");
+        // Create a sample game map (placeholder)
+        GameMap gameMap = new GameMap(20, 15); // 20x15 tiles
+        MapView mapView = new MapView();
+        mapView.setGameMap(gameMap);
 
         VBox infoPanel = new VBox(10,
                 new Label("Object Info"),
@@ -58,7 +61,7 @@ public class MainApp extends Application {
 
         root.setTop(topBar);
         root.setLeft(toolBar);
-        root.setCenter(mapPlaceholder);
+        root.setCenter(mapView);
         root.setRight(infoPanel);
 
         Scene scene = new Scene(root, 1200, 700);
