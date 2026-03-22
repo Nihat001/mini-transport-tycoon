@@ -11,13 +11,26 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+/**
+ * Main JavaFX application class for the Transport Tycoon project.
+ * <p>
+ * This application implements the main window layout required for Milestone 2 issue #16.
+ * It provides basic top status, left tool controls, center map placeholder, and right info pane.
+ * </p>
+ */
 public class MainApp extends Application {
 
+    /**
+     * JavaFX application entry point.
+     *
+     * @param stage the primary stage for this application
+     */
     @Override
     public void start(Stage stage) {
         BorderPane root = new BorderPane();
 
         Label titleLabel = new Label("Mini Transport Tycoon");
+        titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
         Label moneyLabel = new Label("Money: $100000");
 
         HBox topBar = new HBox(20, titleLabel, moneyLabel);
@@ -31,6 +44,7 @@ public class MainApp extends Application {
                 new Button("Select Tool")
         );
         toolBar.setPadding(new Insets(10));
+        toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
         StackPane mapPlaceholder = new StackPane(new Label("Map View Placeholder"));
         mapPlaceholder.setStyle("-fx-border-color: black; -fx-background-color: #d9ead3;");
@@ -40,7 +54,7 @@ public class MainApp extends Application {
                 new Label("Select a tile or object...")
         );
         infoPanel.setPadding(new Insets(10));
-        infoPanel.setStyle("-fx-border-color: gray;");
+        infoPanel.setStyle("-fx-border-color: gray; -fx-background-color: #ffffff;");
 
         root.setTop(topBar);
         root.setLeft(toolBar);
@@ -53,6 +67,11 @@ public class MainApp extends Application {
         stage.show();
     }
 
+    /**
+     * Standard Java main method to launch the JavaFX application.
+     *
+     * @param args command-line arguments (not used)
+     */
     public static void main(String[] args) {
         launch();
     }
