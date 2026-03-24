@@ -61,6 +61,18 @@ class GameMapTest {
         assertThrows(IllegalArgumentException.class, () -> gameMap.placeGarage(new com.transporttycoon.model.Garage("G",0,0,5)));
     }
 
+    @Test
+    void garageCanStoreVehiclesAndEnforcesCapacity() {
+        com.transporttycoon.model.Garage garage = new com.transporttycoon.model.Garage("G1", 0, 0, 1);
+        assertTrue(garage.canAcceptVehicle());
+
+        com.transporttycoon.model.vehicle.Truck truck = new com.transporttycoon.model.vehicle.Truck("T1", 0, 0);
+        garage.addVehicle(truck);
+
+        assertFalse(garage.canAcceptVehicle());
+        assertThrows(IllegalStateException.class, () -> garage.addVehicle(new com.transporttycoon.model.vehicle.Bus("B1",0,0)));
+    }
+
     private static final class TestTile extends Tile {
         private TestTile(int x, int y) {
             super(x, y);
