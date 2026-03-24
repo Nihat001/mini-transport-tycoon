@@ -15,11 +15,20 @@ import javafx.stage.Stage;
 /**
  * Main JavaFX application class for the Transport Tycoon project.
  * <p>
- * This application implements the main window layout required for Milestone 2 issue #16.
- * It provides basic top status, left tool controls, center map placeholder, and right info pane.
+ * This application implements the main window layout required for Milestone 2 issues #16 and #18.
+ * It provides basic top status, left tool controls with selectable build tools, center map view, and right info pane.
  * </p>
  */
 public class MainApp extends Application {
+
+    /**
+     * Enumeration of available build tools.
+     */
+    private enum BuildTool {
+        SELECT, ROAD, GARAGE
+    }
+
+    private BuildTool currentTool = BuildTool.SELECT;
 
     /**
      * JavaFX application entry point.
@@ -37,13 +46,17 @@ public class MainApp extends Application {
         HBox topBar = new HBox(20, titleLabel, moneyLabel);
         topBar.setPadding(new Insets(10));
 
-        VBox toolBar = new VBox(10,
-                new Button("Build Road"),
-                new Button("Build Bridge"),
-                new Button("Place Stop"),
-                new Button("Place Garage"),
-                new Button("Select Tool")
-        );
+        Button selectButton = new Button("Select Tool");
+        selectButton.setOnAction(e -> selectTool(BuildTool.SELECT, selectButton));
+        selectButton.setStyle("-fx-background-color: lightblue;"); // selected by default
+
+        Button roadButton = new Button("Build Road");
+        roadButton.setOnAction(e -> selectTool(BuildTool.ROAD, roadButton));
+
+        Button garageButton = new Button("Build Garage");
+        garageButton.setOnAction(e -> selectTool(BuildTool.GARAGE, garageButton));
+
+        VBox toolBar = new VBox(10, selectButton, roadButton, garageButton);
         toolBar.setPadding(new Insets(10));
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
@@ -68,6 +81,24 @@ public class MainApp extends Application {
         stage.setTitle("Mini Transport Tycoon");
         stage.setScene(scene);
         stage.show();
+    }
+
+    /**
+     * Selects a build tool and updates the UI to reflect the selection.
+     *
+     * @param tool the tool to select
+     * @param selectedButton the button that was clicked
+     */
+    private void selectTool(BuildTool tool, Button selectedButton) {
+        currentTool = tool;
+        // Reset all button styles
+        for (var node : ((VBox) selectedButton.getParent()).getChildren()) {
+            if (node instanceof Button btn) {
+                btn.setStyle("");
+            }
+        }
+        // Highlight selected button
+        selectedButton.setStyle("-fx-background-color: lightblue;");
     }
 
     /**
