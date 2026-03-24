@@ -46,14 +46,17 @@ public class MainApp extends Application {
 
         Label titleLabel = new Label("Mini Transport Tycoon");
         titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
-        Label moneyLabel = new Label("Money: $100000");
+
+        com.transporttycoon.model.player.Player player = new com.transporttycoon.model.player.Player(100000);
+        Label moneyLabel = new Label("Money: $" + player.getMoney());
 
         Button showGarageButton = new Button("Garage Window");
         showGarageButton.setOnAction(e -> {
             Stage garageStage = new Stage();
             garageStage.setTitle("Garage Management");
-            GaragePane garagePane = new GaragePane();
-            Scene garageScene = new Scene(garagePane, 320, 280);
+            GaragePane garagePane = new GaragePane(gameMap, player, () ->
+                    moneyLabel.setText("Money: $" + (long)Math.floor(player.getMoney())));
+            Scene garageScene = new Scene(garagePane, 320, 340);
             garageStage.setScene(garageScene);
             garageStage.initOwner(stage);
             garageStage.show();
