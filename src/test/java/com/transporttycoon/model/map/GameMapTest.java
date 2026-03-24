@@ -2,6 +2,7 @@ package com.transporttycoon.model.map;
 
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.tile.PlainTile;
+import com.transporttycoon.model.tile.WaterTile;
 import com.transporttycoon.model.tile.Tile;
 import org.junit.jupiter.api.Test;
 
@@ -73,5 +74,34 @@ class GameMapTest {
 
         assertFalse(garage.canAcceptVehicle());
         assertThrows(IllegalStateException.class, () -> garage.addVehicle(new com.transporttycoon.model.vehicle.Bus("B1",0,0)));
+    }
+
+    @Test
+    void buildRoadShouldMarkTileAsRoad() {
+        GameMap gameMap = new GameMap(3, 3);
+        fillWithPlainTiles(gameMap);
+
+        assertTrue(gameMap.canBuildRoad(1, 1));
+        gameMap.buildRoad(1, 1);
+
+        assertTrue(gameMap.hasRoad(1, 1));
+        assertFalse(gameMap.canBuildRoad(1, 1));
+    }
+
+    @Test
+    void cannotBuildRoadOnWaterTile() {
+        GameMap gameMap = new GameMap(2, 2);
+        gameMap.setTile(0, 0, new WaterTile(0, 0));
+
+        assertFalse(gameMap.canBuildRoad(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> gameMap.buildRoad(0, 0));
+    }
+
+    private static void fillWithPlainTiles(GameMap gameMap) {
+        for (int y = 0; y < gameMap.getHeight(); y++) {
+            for (int x = 0; x < gameMap.getWidth(); x++) {
+                gameMap.setTile(x, y, new PlainTile(x, y));
+            }
+        }
     }
 }

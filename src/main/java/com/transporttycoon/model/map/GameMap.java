@@ -17,6 +17,7 @@ public class GameMap {
     private final int width;
     private final int height;
     private final Tile[][] tiles;
+    private final boolean[][] roads;
     private final List<Garage> garages = new ArrayList<>();
 
     /**
@@ -36,6 +37,7 @@ public class GameMap {
         this.width = width;
         this.height = height;
         this.tiles = new Tile[height][width];
+        this.roads = new boolean[height][width];
     }
 
     /**
@@ -141,6 +143,50 @@ public class GameMap {
             throw new IllegalArgumentException("Cannot place garage at coordinates: " + x + ", " + y);
         }
         garages.add(garage);
+    }
+
+    /**
+     * Returns whether a road already exists at the given coordinates.
+     *
+     * @param x the tile x-coordinate
+     * @param y the tile y-coordinate
+     * @return {@code true} if a road is present, otherwise {@code false}
+     */
+    public boolean hasRoad(int x, int y) {
+        validateCoordinates(x, y);
+        return roads[y][x];
+    }
+
+    /**
+     * Checks whether a road can be built at the given tile.
+     *
+     * @param x the tile x-coordinate
+     * @param y the tile y-coordinate
+     * @return {@code true} if the tile is buildable and no road/garage is present
+     */
+    public boolean canBuildRoad(int x, int y) {
+        if (!isInsideBounds(x, y)) {
+            return false;
+        }
+        Tile tile = getTile(x, y);
+        if (tile == null || !tile.isBuildable() || roads[y][x]) {
+            return false;
+        }
+        return garages.stream().noneMatch(garage -> garage.getX() == x && garage.getY() == y);
+    }
+
+    /**
+     * Builds a road at the given tile coordinates.
+     *
+     * @param x the tile x-coordinate
+     * @param y the tile y-coordinate
+     * @throws IllegalArgumentException if the road cannot be built there
+     */
+    public void buildRoad(int x, int y) {
+        if (!canBuildRoad(x, y)) {
+            throw new IllegalArgumentException("Cannot build road at coordinates: " + x + ", " + y);
+        }
+        roads[y][x] = true;
     }
 
     private void validateCoordinates(int x, int y) {

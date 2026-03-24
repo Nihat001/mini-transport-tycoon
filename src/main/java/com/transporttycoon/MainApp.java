@@ -2,6 +2,7 @@ package com.transporttycoon;
 
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.MapView;
 import javafx.application.Application;
@@ -52,6 +53,11 @@ public class MainApp extends Application {
 
         // Create a sample game map (placeholder)
         GameMap gameMap = new GameMap(20, 15); // 20x15 tiles
+        for (int y = 0; y < gameMap.getHeight(); y++) {
+            for (int x = 0; x < gameMap.getWidth(); x++) {
+                gameMap.setTile(x, y, new PlainTile(x, y));
+            }
+        }
         MapView mapView = new MapView();
         mapView.setGameMap(gameMap);
 
@@ -88,6 +94,17 @@ public class MainApp extends Application {
         errorMessageLabel = new Label();
 
         mapView.setOnTileClick((x, y) -> {
+            if (currentTool == BuildTool.ROAD) {
+                if (gameMap.canBuildRoad(x, y)) {
+                    gameMap.buildRoad(x, y);
+                    mapView.refresh();
+                    errorMessageLabel.setText("Built road at " + x + "," + y);
+                } else {
+                    errorMessageLabel.setText("Cannot build road at " + x + "," + y);
+                }
+                return;
+            }
+
             if (currentTool == BuildTool.GARAGE) {
                 if (gameMap.canPlaceGarage(x, y)) {
                     Garage newGarage = new Garage("Garage " + (gameMap.getGarages().size() + 1), x, y, 5);
