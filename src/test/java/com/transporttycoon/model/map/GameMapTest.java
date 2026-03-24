@@ -1,5 +1,7 @@
 package com.transporttycoon.model.map;
 
+import com.transporttycoon.model.Garage;
+import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +31,7 @@ class GameMapTest {
     @Test
     void setTileShouldRejectMismatchedCoordinates() {
         GameMap gameMap = new GameMap(3, 3);
-        Tile tile = new TestTile(1, 1);
+        Tile tile = new PlainTile(1, 1);
 
         assertThrows(IllegalArgumentException.class, () -> gameMap.setTile(0, 0, tile));
     }
@@ -63,7 +65,7 @@ class GameMapTest {
 
     @Test
     void garageCanStoreVehiclesAndEnforcesCapacity() {
-        com.transporttycoon.model.Garage garage = new com.transporttycoon.model.Garage("G1", 0, 0, 1);
+        Garage garage = new Garage("G1", 0, 0, 1);
         assertTrue(garage.canAcceptVehicle());
 
         com.transporttycoon.model.vehicle.Truck truck = new com.transporttycoon.model.vehicle.Truck("T1", 0, 0);
@@ -71,11 +73,5 @@ class GameMapTest {
 
         assertFalse(garage.canAcceptVehicle());
         assertThrows(IllegalStateException.class, () -> garage.addVehicle(new com.transporttycoon.model.vehicle.Bus("B1",0,0)));
-    }
-
-    private static final class TestTile extends Tile {
-        private TestTile(int x, int y) {
-            super(x, y);
-        }
     }
 }

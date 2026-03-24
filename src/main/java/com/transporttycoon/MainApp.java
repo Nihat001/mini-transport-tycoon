@@ -50,6 +50,11 @@ public class MainApp extends Application {
         com.transporttycoon.model.player.Player player = new com.transporttycoon.model.player.Player(100000);
         Label moneyLabel = new Label("Money: $" + player.getMoney());
 
+        // Create a sample game map (placeholder)
+        GameMap gameMap = new GameMap(20, 15); // 20x15 tiles
+        MapView mapView = new MapView();
+        mapView.setGameMap(gameMap);
+
         Button showGarageButton = new Button("Garage Window");
         showGarageButton.setOnAction(e -> {
             Stage garageStage = new Stage();
@@ -78,11 +83,6 @@ public class MainApp extends Application {
         VBox toolBar = new VBox(10, selectButton, roadButton, garageButton);
         toolBar.setPadding(new Insets(10));
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
-
-        // Create a sample game map (placeholder)
-        GameMap gameMap = new GameMap(20, 15); // 20x15 tiles
-        MapView mapView = new MapView();
-        mapView.setGameMap(gameMap);
 
         statusLabel = new Label("Mode: SELECT");
         errorMessageLabel = new Label();
