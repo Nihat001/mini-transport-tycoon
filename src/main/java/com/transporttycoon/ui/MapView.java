@@ -64,6 +64,13 @@ public class MapView extends Pane {
     }
 
     /**
+     * Refreshes the map rendering.
+     */
+    public void refresh() {
+        renderMap();
+    }
+
+    /**
      * Renders the current game map by drawing tiles and garage markers.
      */
     private void renderMap() {
@@ -88,6 +95,20 @@ public class MapView extends Pane {
                         }
                     });
                     getChildren().add(rect);
+
+                    if (gameMap.hasRoad(x, y)) {
+                        Rectangle road = new Rectangle(
+                                x * TILE_SIZE + 4,
+                                y * TILE_SIZE + (TILE_SIZE * 0.35),
+                                TILE_SIZE - 8,
+                                TILE_SIZE * 0.3
+                        );
+                        road.setFill(Color.SADDLEBROWN);
+                        road.setOpacity(0.95);
+                        road.setStroke(Color.BLACK);
+                        road.setStrokeWidth(0.25);
+                        getChildren().add(road);
+                    }
                 }
             }
         }
