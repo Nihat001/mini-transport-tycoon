@@ -30,6 +30,7 @@ public class GaragePane extends VBox {
     public GaragePane(GameMap gameMap, Player player, Runnable onMoneyChanged) {
         this.gameMap = gameMap;
         this.player = player;
+        this.onMoneyChanged = onMoneyChanged;
 
         setPadding(new Insets(10));
         setSpacing(8);
