@@ -1,5 +1,6 @@
 package com.transporttycoon;
 
+import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.MapView;
@@ -16,8 +17,9 @@ import javafx.stage.Stage;
 /**
  * Main JavaFX application class for the Transport Tycoon project.
  * <p>
- * This application implements the main window layout required for Milestone 2 issues #16 and #18.
+ * This application implements the main window layout required for Milestone 2 issues #16, #18, and #24.
  * It provides basic top status, left tool controls with selectable build tools, center map view, and right info pane.
+ * Garage placement is connected from UI to the game map model.
  * </p>
  */
 public class MainApp extends Application {
@@ -30,6 +32,8 @@ public class MainApp extends Application {
     }
 
     private BuildTool currentTool = BuildTool.SELECT;
+    private Label statusLabel;
+    private Label errorMessageLabel;
 
     /**
      * JavaFX application entry point.
@@ -77,8 +81,26 @@ public class MainApp extends Application {
         MapView mapView = new MapView();
         mapView.setGameMap(gameMap);
 
+        statusLabel = new Label("Mode: SELECT");
+        errorMessageLabel = new Label();
+
+        mapView.setOnTileClick((x, y) -> {
+            if (currentTool == BuildTool.GARAGE) {
+                if (gameMap.canPlaceGarage(x, y)) {
+                    Garage newGarage = new Garage("Garage " + (gameMap.getGarages().size() + 1), x, y, 5);
+                    gameMap.placeGarage(newGarage);
+                    mapView.setGarages(gameMap.getGarages());
+                    errorMessageLabel.setText("Placed garage at " + x + "," + y);
+                } else {
+                    errorMessageLabel.setText("Cannot place garage at " + x + "," + y);
+                }
+            }
+        });
+
         VBox infoPanel = new VBox(10,
                 new Label("Object Info"),
+                statusLabel,
+                errorMessageLabel,
                 new Label("Select a tile or object...")
         );
         infoPanel.setPadding(new Insets(10));
@@ -111,6 +133,13 @@ public class MainApp extends Application {
         }
         // Highlight selected button
         selectedButton.setStyle("-fx-background-color: lightblue;");
+
+        if (statusLabel != null) {
+            statusLabel.setText("Mode: " + tool.name());
+        }
+        if (errorMessageLabel != null) {
+            errorMessageLabel.setText("");
+        }
     }
 
     /**

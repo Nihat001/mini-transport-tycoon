@@ -1,6 +1,11 @@
 package com.transporttycoon.model.map;
 
+import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.tile.Tile;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Represents the game's tile-based map.
@@ -12,6 +17,7 @@ public class GameMap {
     private final int width;
     private final int height;
     private final Tile[][] tiles;
+    private final List<Garage> garages = new ArrayList<>();
 
     /**
      * Creates a new empty map with the given dimensions.
@@ -90,6 +96,51 @@ public class GameMap {
      */
     public boolean isInsideBounds(int x, int y) {
         return x >= 0 && x < width && y >= 0 && y < height;
+    }
+
+    /**
+     * Returns an unmodifiable list of garages placed on the map.
+     *
+     * @return list of garages
+     */
+    public List<Garage> getGarages() {
+        return Collections.unmodifiableList(garages);
+    }
+
+    /**
+     * Determines whether a garage can be placed at the given tile.
+     *
+     * @param x the tile x-coordinate
+     * @param y the tile y-coordinate
+     * @return {@code true} if the tile exists, is buildable, and has no garage yet
+     */
+    public boolean canPlaceGarage(int x, int y) {
+        if (!isInsideBounds(x, y)) {
+            return false;
+        }
+        Tile tile = getTile(x, y);
+        if (tile == null || !tile.isBuildable()) {
+            return false;
+        }
+        return garages.stream().noneMatch(g -> g.getX() == x && g.getY() == y);
+    }
+
+    /**
+     * Places a garage at the given tile location.
+     *
+     * @param garage the garage to place
+     * @throws IllegalArgumentException if placement is invalid
+     */
+    public void placeGarage(Garage garage) {
+        if (garage == null) {
+            throw new IllegalArgumentException("Garage cannot be null");
+        }
+        int x = garage.getX();
+        int y = garage.getY();
+        if (!canPlaceGarage(x, y)) {
+            throw new IllegalArgumentException("Cannot place garage at coordinates: " + x + ", " + y);
+        }
+        garages.add(garage);
     }
 
     private void validateCoordinates(int x, int y) {
