@@ -1,10 +1,16 @@
 package com.transporttycoon.ui;
 
+import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.Tile;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
 
 /**
  * JavaFX component for rendering the game map.
@@ -18,6 +24,8 @@ public class MapView extends Pane {
     private static final int TILE_SIZE = 32; // pixels per tile
 
     private GameMap gameMap;
+    private List<Garage> garages = new ArrayList<>();
+    private BiConsumer<Integer, Integer> tileClickHandler;
 
     /**
      * Creates a new map view with no map loaded.
@@ -37,7 +45,26 @@ public class MapView extends Pane {
     }
 
     /**
-     * Renders the current game map by drawing tiles.
+     * Sets the handler that is called when a tile is clicked.
+     *
+     * @param handler the handler with x,y tile coordinates
+     */
+    public void setOnTileClick(BiConsumer<Integer, Integer> handler) {
+        this.tileClickHandler = handler;
+    }
+
+    /**
+     * Sets the garages to display as overlays.
+     *
+     * @param garages list of garages
+     */
+    public void setGarages(List<Garage> garages) {
+        this.garages = garages != null ? new ArrayList<>(garages) : new ArrayList<>();
+        renderMap();
+    }
+
+    /**
+     * Renders the current game map by drawing tiles and garage markers.
      */
     private void renderMap() {
         getChildren().clear();
@@ -53,8 +80,32 @@ public class MapView extends Pane {
                     rect.setFill(getTileColor(tile));
                     rect.setStroke(Color.BLACK);
                     rect.setStrokeWidth(0.5);
+                    final int tileX = x;
+                    final int tileY = y;
+                    rect.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+                        if (tileClickHandler != null) {
+                            tileClickHandler.accept(tileX, tileY);
+                        }
+                    });
                     getChildren().add(rect);
                 }
+            }
+        }
+
+        // Draw garage overlay markers on top of tiles
+        if (garages != null) {
+            for (Garage garage : garages) {
+                Rectangle marker = new Rectangle(
+                        garage.getX() * TILE_SIZE + TILE_SIZE * 0.1,
+                        garage.getY() * TILE_SIZE + TILE_SIZE * 0.1,
+                        TILE_SIZE * 0.8,
+                        TILE_SIZE * 0.8
+                );
+                marker.setFill(Color.DARKRED);
+                marker.setStroke(Color.BLACK);
+                marker.setStrokeWidth(1);
+                marker.setOpacity(0.8);
+                getChildren().add(marker);
             }
         }
     }

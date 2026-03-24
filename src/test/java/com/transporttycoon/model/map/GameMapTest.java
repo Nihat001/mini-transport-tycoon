@@ -34,6 +34,33 @@ class GameMapTest {
         assertThrows(IllegalArgumentException.class, () -> gameMap.setTile(0, 0, tile));
     }
 
+    @Test
+    void canPlaceGarageAndPlaceGarage() {
+        GameMap gameMap = new GameMap(3, 3);
+        // initialize with plain tiles
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 3; x++) {
+                gameMap.setTile(x, y, new com.transporttycoon.model.tile.PlainTile(x, y));
+            }
+        }
+
+        assertTrue(gameMap.canPlaceGarage(1, 1));
+
+        com.transporttycoon.model.Garage garage = new com.transporttycoon.model.Garage("Garage 1", 1, 1, 5);
+        gameMap.placeGarage(garage);
+
+        assertFalse(gameMap.canPlaceGarage(1, 1));
+        assertTrue(gameMap.getGarages().contains(garage));
+    }
+
+    @Test
+    void cannotPlaceGarageOnInvalidTile() {
+        GameMap gameMap = new GameMap(2, 2);
+
+        assertFalse(gameMap.canPlaceGarage(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> gameMap.placeGarage(new com.transporttycoon.model.Garage("G",0,0,5)));
+    }
+
     private static final class TestTile extends Tile {
         private TestTile(int x, int y) {
             super(x, y);
