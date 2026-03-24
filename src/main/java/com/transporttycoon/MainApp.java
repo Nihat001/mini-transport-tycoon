@@ -1,6 +1,7 @@
 package com.transporttycoon;
 
 import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.MapView;
 import javafx.application.Application;
 import javafx.geometry.Insets;
@@ -43,7 +44,18 @@ public class MainApp extends Application {
         titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
         Label moneyLabel = new Label("Money: $100000");
 
-        HBox topBar = new HBox(20, titleLabel, moneyLabel);
+        Button showGarageButton = new Button("Garage Window");
+        showGarageButton.setOnAction(e -> {
+            Stage garageStage = new Stage();
+            garageStage.setTitle("Garage Management");
+            GaragePane garagePane = new GaragePane();
+            Scene garageScene = new Scene(garagePane, 320, 280);
+            garageStage.setScene(garageScene);
+            garageStage.initOwner(stage);
+            garageStage.show();
+        });
+
+        HBox topBar = new HBox(20, titleLabel, moneyLabel, showGarageButton);
         topBar.setPadding(new Insets(10));
 
         Button selectButton = new Button("Select Tool");
