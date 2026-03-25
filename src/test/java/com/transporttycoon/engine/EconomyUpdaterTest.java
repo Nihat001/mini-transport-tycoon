@@ -65,6 +65,20 @@ class EconomyUpdaterTest {
     }
 
     @Test
+    void acceptShouldNotChargeMovingVehiclesWithoutRouteOrLoad() {
+        Player player = new Player(800);
+        Garage garage = new Garage("Depot", 0, 0, 1);
+        Truck truck = new Truck("truck-4", 0, 0);
+        truck.setStatus(VehicleStatus.MOVING);
+        garage.addVehicle(truck);
+
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null);
+        updater.accept(1.0);
+
+        assertEquals(800.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
     void constructorShouldRejectNullDependencies() {
         Player player = new Player(100);
 
