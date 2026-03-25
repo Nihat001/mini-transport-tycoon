@@ -1,6 +1,7 @@
 package com.transporttycoon.model.vehicle;
 
 import com.transporttycoon.model.route.Route;
+import java.util.List;
 
 /**
  * Base class for all vehicles in the game.
@@ -17,6 +18,18 @@ public abstract class Vehicle {
     private VehicleStatus status;
     private double maintenanceCost;
     private Route assignedRoute;
+
+    // --- Continuous movement state ---
+    /** Ordered list of [x, y] tile waypoints for the current path segment. */
+    private List<int[]> currentPath;
+    /** Index into currentPath pointing at the next waypoint to reach. */
+    private int pathWaypointIndex;
+    /**
+     * Index of the stop in the assigned route that this vehicle is currently
+     * heading toward.  Tracked per-vehicle so multiple vehicles can share the
+     * same Route object without interfering with each other.
+     */
+    private int vehicleStopIndex;
 
     /**
      * Initialize a new vehicle with its properties.
@@ -41,6 +54,9 @@ public abstract class Vehicle {
         this.currentLoad = 0;
         this.status = VehicleStatus.IDLE;
         this.assignedRoute = null;
+        this.currentPath = null;
+        this.pathWaypointIndex = 0;
+        this.vehicleStopIndex = 0;
     }
 
     /**
@@ -177,12 +193,87 @@ public abstract class Vehicle {
     }
 
     /**
-     * Assign a route to this vehicle.
+     * Assign a route to this vehicle and reset movement state so the vehicle
+     * starts from the first stop of the new route.
      *
      * @param route the route to assign
      */
     public void setAssignedRoute(Route route) {
         this.assignedRoute = route;
+        this.currentPath = null;
+        this.pathWaypointIndex = 0;
+        this.vehicleStopIndex = 0;
+    }
+
+    // -------------------------------------------------------------------------
+    // Continuous movement API
+    // -------------------------------------------------------------------------
+
+    /**
+     * Returns the current waypoint path computed by the path-finder.
+     *
+     * @return list of [x, y] waypoints, or {@code null} when no path is set
+     */
+    public List<int[]> getCurrentPath() {
+        return currentPath;
+    }
+
+    /**
+     * Sets a new waypoint path and resets the waypoint index to 0.
+     *
+     * @param path the new path (may be {@code null} to clear)
+     */
+    public void setCurrentPath(List<int[]> path) {
+        this.currentPath = path;
+        this.pathWaypointIndex = 0;
+    }
+
+    /**
+     * Returns {@code true} when the vehicle has an active path with at least
+     * one remaining waypoint.
+     *
+     * @return {@code true} if the vehicle is following a path
+     */
+    public boolean hasActivePath() {
+        return currentPath != null && pathWaypointIndex < currentPath.size();
+    }
+
+    /**
+     * Returns the index of the next waypoint the vehicle is heading toward.
+     *
+     * @return current waypoint index
+     */
+    public int getPathWaypointIndex() {
+        return pathWaypointIndex;
+    }
+
+    /**
+     * Sets the waypoint index (used by VehicleMovementUpdater as the vehicle
+     * progresses along the path).
+     *
+     * @param index the new waypoint index
+     */
+    public void setPathWaypointIndex(int index) {
+        this.pathWaypointIndex = index;
+    }
+
+    /**
+     * Returns the index of the stop (within the assigned route) that the
+     * vehicle is currently traveling toward.
+     *
+     * @return vehicle-local stop index
+     */
+    public int getVehicleStopIndex() {
+        return vehicleStopIndex;
+    }
+
+    /**
+     * Sets the vehicle-local stop index.
+     *
+     * @param index the new stop index
+     */
+    public void setVehicleStopIndex(int index) {
+        this.vehicleStopIndex = index;
     }
 
     /**
