@@ -71,7 +71,10 @@ public class MainApp extends Application {
         showGarageButton.setOnAction(e -> {
             Stage garageStage = new Stage();
             garageStage.setTitle("Garage Management");
-            GaragePane garagePane = new GaragePane(gameMap, player, refreshMoneyLabel);
+            GaragePane garagePane = new GaragePane(gameMap, player, () -> {
+                refreshMoneyLabel.run();
+                mapView.syncVehiclesFromGarages();
+            });
             Scene garageScene = new Scene(garagePane, 320, 340);
             garageStage.setScene(garageScene);
             garageStage.initOwner(stage);
@@ -135,6 +138,7 @@ public class MainApp extends Application {
                     Garage newGarage = new Garage("Garage " + (gameMap.getGarages().size() + 1), x, y, 5);
                     gameMap.placeGarage(newGarage);
                     mapView.setGarages(gameMap.getGarages());
+                    mapView.syncVehiclesFromGarages();
                     infoPanel.setError("Placed garage at " + x + "," + y);
                 } else {
                     infoPanel.setError("Cannot place garage at " + x + "," + y);
@@ -151,7 +155,8 @@ public class MainApp extends Application {
         stage.setTitle("Mini Transport Tycoon");
         stage.setScene(scene);
         SimulationEngine simulationEngine = new SimulationEngine();
-        simulationEngine.addUpdateListener(new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel));
+        EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
+        simulationEngine.addUpdateListener(economyUpdater);
         simulationEngine.start();
         stage.setOnCloseRequest(event -> simulationEngine.stop());
         stage.show();

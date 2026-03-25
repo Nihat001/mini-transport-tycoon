@@ -5,11 +5,11 @@ import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleType;
+import javafx.application.Platform;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
-import javafx.scene.shape.Circle;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,7 +45,7 @@ public class MapView extends Pane {
      */
     public void setGameMap(GameMap gameMap) {
         this.gameMap = gameMap;
-        renderMap();
+        requestRender();
     }
 
     /**
@@ -64,7 +64,7 @@ public class MapView extends Pane {
      */
     public void setGarages(List<Garage> garages) {
         this.garages = garages != null ? new ArrayList<>(garages) : new ArrayList<>();
-        renderMap();
+        requestRender();
     }
 
     /**
@@ -73,6 +73,37 @@ public class MapView extends Pane {
      */
     public void setVehicles(List<Vehicle> vehicles) {
         this.vehicles = vehicles != null ? new ArrayList<>(vehicles) : new ArrayList<>();
+        requestRender();
+    }
+
+    /**
+     * Rebuilds the vehicle overlay list from the vehicles stored in garages.
+     *
+     * <p>All vehicles currently stored in garages are shown on the map. Newly
+     * bought vehicles therefore appear immediately on their garage tile.</p>
+     */
+    public void syncVehiclesFromGarages() {
+        if (!Platform.isFxApplicationThread()) {
+            Platform.runLater(this::syncVehiclesFromGarages);
+            return;
+        }
+
+        if (gameMap == null) {
+            this.vehicles = new ArrayList<>();
+            renderMap();
+            return;
+        }
+
+        List<Vehicle> garageVehicles = new ArrayList<>();
+        for (Garage garage : gameMap.getGarages()) {
+            for (Vehicle vehicle : garage.getStoredVehicles()) {
+                if (vehicle != null) {
+                    garageVehicles.add(vehicle);
+                }
+            }
+        }
+
+        this.vehicles = garageVehicles;
         renderMap();
     }
 
@@ -80,7 +111,15 @@ public class MapView extends Pane {
      * Refreshes the map rendering.
      */
     public void refresh() {
-        renderMap();
+        requestRender();
+    }
+
+    private void requestRender() {
+        if (Platform.isFxApplicationThread()) {
+            renderMap();
+        } else {
+            Platform.runLater(this::renderMap);
+        }
     }
 
     /**
@@ -148,19 +187,24 @@ public class MapView extends Pane {
             for (Vehicle vehicle : vehicles) {
                 double centerX = (vehicle.getPositionX() + 0.5) * TILE_SIZE;
                 double centerY = (vehicle.getPositionY() + 0.5) * TILE_SIZE;
-                double radius = TILE_SIZE * 0.30;
-                Circle c = new Circle(centerX, centerY, radius);
+                double size = TILE_SIZE * 0.55;
+                Rectangle vehicleShape = new Rectangle(
+                        centerX - (size / 2.0),
+                        centerY - (size / 2.0),
+                        size,
+                        size
+                );
                 VehicleType type = vehicle.getType();
                 Color fill = switch (type) {
-                    case BUS -> Color.DARKBLUE;
-                    case TRUCK -> Color.ORANGE;
+                    case BUS -> Color.GOLD;
+                    case TRUCK -> Color.DODGERBLUE;
                     default -> Color.GRAY;
                 };
-                c.setFill(fill);
-                c.setStroke(Color.BLACK);
-                c.setStrokeWidth(0.75);
-                c.setOpacity(0.95);
-                getChildren().add(c);
+                vehicleShape.setFill(fill);
+                vehicleShape.setStroke(Color.BLACK);
+                vehicleShape.setStrokeWidth(0.75);
+                vehicleShape.setOpacity(0.95);
+                getChildren().add(vehicleShape);
             }
         }
     }
@@ -185,4 +229,5 @@ public class MapView extends Pane {
             case BRIDGE -> Color.BROWN;
         };
     }
+
 }
