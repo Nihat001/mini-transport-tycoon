@@ -3,10 +3,13 @@ package com.transporttycoon.ui;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.Tile;
+import com.transporttycoon.model.vehicle.Vehicle;
+import com.transporttycoon.model.vehicle.VehicleType;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.Circle;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +28,7 @@ public class MapView extends Pane {
 
     private GameMap gameMap;
     private List<Garage> garages = new ArrayList<>();
+    private List<Vehicle> vehicles = new ArrayList<>();
     private BiConsumer<Integer, Integer> tileClickHandler;
 
     /**
@@ -60,6 +64,15 @@ public class MapView extends Pane {
      */
     public void setGarages(List<Garage> garages) {
         this.garages = garages != null ? new ArrayList<>(garages) : new ArrayList<>();
+        renderMap();
+    }
+
+    /**
+     * Sets the vehicles to display on the map and refreshes the view.
+     * @param vehicles list of vehicles (may be null)
+     */
+    public void setVehicles(List<Vehicle> vehicles) {
+        this.vehicles = vehicles != null ? new ArrayList<>(vehicles) : new ArrayList<>();
         renderMap();
     }
 
@@ -127,6 +140,27 @@ public class MapView extends Pane {
                 marker.setStrokeWidth(1);
                 marker.setOpacity(0.8);
                 getChildren().add(marker);
+            }
+        }
+
+        // Draw vehicles on top of everything
+        if (vehicles != null) {
+            for (Vehicle vehicle : vehicles) {
+                double centerX = (vehicle.getPositionX() + 0.5) * TILE_SIZE;
+                double centerY = (vehicle.getPositionY() + 0.5) * TILE_SIZE;
+                double radius = TILE_SIZE * 0.30;
+                Circle c = new Circle(centerX, centerY, radius);
+                VehicleType type = vehicle.getType();
+                Color fill = switch (type) {
+                    case BUS -> Color.DARKBLUE;
+                    case TRUCK -> Color.ORANGE;
+                    default -> Color.GRAY;
+                };
+                c.setFill(fill);
+                c.setStroke(Color.BLACK);
+                c.setStrokeWidth(0.75);
+                c.setOpacity(0.95);
+                getChildren().add(c);
             }
         }
     }
