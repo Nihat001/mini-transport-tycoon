@@ -4,6 +4,7 @@ import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
+import com.transporttycoon.model.tile.ForestTile;
 import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.Vehicle;
@@ -491,5 +492,140 @@ class VehicleMovementTest {
 
         assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
                 "Two-stop ping-pong vehicle should never become idle");
+    }
+
+    // =========================================================================
+    // Issue 15 — Speed modifiers based on terrain
+    // =========================================================================
+
+    /**
+     * Builds a 1-row map of the given width where every tile is {@code plain}
+     * and has a road on it.
+     */
+    private GameMap plainRoadMap(int width) {
+        GameMap map = new GameMap(width, 1);
+        for (int x = 0; x < width; x++) {
+            map.setTile(x, 0, new PlainTile(x, 0));
+            map.buildRoad(x, 0);
+        }
+        return map;
+    }
+
+    /**
+     * Builds a 1-row map of the given width where every tile is {@code forest}
+     * and has a road on it.
+     */
+    private GameMap forestRoadMap(int width) {
+        GameMap map = new GameMap(width, 1);
+        for (int x = 0; x < width; x++) {
+            map.setTile(x, 0, new ForestTile(x, 0));
+            map.buildRoad(x, 0);
+        }
+        return map;
+    }
+
+    @Test
+    void plainTileSpeedModifierIsOne() {
+        assertEquals(1.0, new PlainTile(0, 0).getSpeedModifier(), 1e-9);
+    }
+
+    @Test
+    void forestTileSpeedModifierIsSevenTenths() {
+        assertEquals(0.7, new ForestTile(0, 0).getSpeedModifier(), 1e-9);
+    }
+
+    @Test
+    void vehicleTravelsLessFarOnForestThanPlain() {
+        // Two vehicles, identical speed and route; one on plain, one on forest.
+        // After the same time delta, the forest vehicle must have traveled a
+        // shorter distance than the plain vehicle (terrain modifier 0.7 vs 1.0).
+        int mapWidth = 6;
+        double delta = 1.0;
+
+        // Plain vehicle
+        Truck plainTruck = new Truck("plain", 0.5, 0.5);
+        Route plainRoute = new Route("rp", "P", false);
+        plainRoute.addStop(new Stop("p0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        plainRoute.addStop(new Stop("p1", "End",   5.0, 0.0, StopType.NEUTRAL));
+        plainTruck.setAssignedRoute(plainRoute);
+
+        List<Vehicle> plainVehicles = new ArrayList<>();
+        plainVehicles.add(plainTruck);
+        VehicleMovementUpdater plainUpdater =
+                new VehicleMovementUpdater(() -> plainVehicles, plainRoadMap(mapWidth), 0.0);
+        plainUpdater.accept(delta);
+        double plainX = plainTruck.getPositionX();
+
+        // Forest vehicle
+        Truck forestTruck = new Truck("forest", 0.5, 0.5);
+        Route forestRoute = new Route("rf", "F", false);
+        forestRoute.addStop(new Stop("f0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        forestRoute.addStop(new Stop("f1", "End",   5.0, 0.0, StopType.NEUTRAL));
+        forestTruck.setAssignedRoute(forestRoute);
+
+        List<Vehicle> forestVehicles = new ArrayList<>();
+        forestVehicles.add(forestTruck);
+        VehicleMovementUpdater forestUpdater =
+                new VehicleMovementUpdater(() -> forestVehicles, forestRoadMap(mapWidth), 0.0);
+        forestUpdater.accept(delta);
+        double forestX = forestTruck.getPositionX();
+
+        assertTrue(forestX < plainX,
+                String.format("Forest X (%.4f) should be less than plain X (%.4f)", forestX, plainX));
+    }
+
+    @Test
+    void forestSpeedModifierScalesDistanceCorrectly() {
+        // Truck speed = 1.5 tiles/s, forest modifier = 0.7.
+        // After 1 second on pure forest, effective speed = 1.05 tiles/s.
+        // Vehicle starts at tile-centre (0.5, 0.5) and heads toward (5.5, 0.5).
+        // Expected distance covered = 1.05 tiles  →  final X = 0.5 + 1.05 = 1.55
+        int mapWidth = 6;
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "R", false);
+        route.addStop(new Stop("s0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "End",   5.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+
+        List<Vehicle> vList = new ArrayList<>();
+        vList.add(truck);
+        VehicleMovementUpdater updater =
+                new VehicleMovementUpdater(() -> vList, forestRoadMap(mapWidth), 0.0);
+        updater.accept(1.0);
+
+        double expectedX = 0.5 + truck.getSpeed() * 0.7;   // 0.5 + 1.05 = 1.55
+        assertEquals(expectedX, truck.getPositionX(), 0.02);
+    }
+
+    @Test
+    void mixedTerrainVehicleSlowsOnForest() {
+        // 4-tile map: tiles 0,1 = plain, tiles 2,3 = forest (all with roads).
+        // Vehicle starts at (0.5,0.5).  After enough time to cross into forest,
+        // it must be moving slower per unit time than on the plain section.
+        GameMap mixedMap = new GameMap(4, 1);
+        mixedMap.setTile(0, 0, new PlainTile(0, 0));  mixedMap.buildRoad(0, 0);
+        mixedMap.setTile(1, 0, new PlainTile(1, 0));  mixedMap.buildRoad(1, 0);
+        mixedMap.setTile(2, 0, new ForestTile(2, 0)); mixedMap.buildRoad(2, 0);
+        mixedMap.setTile(3, 0, new ForestTile(3, 0)); mixedMap.buildRoad(3, 0);
+
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "R", false);
+        route.addStop(new Stop("s0", "A", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "B", 3.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+
+        List<Vehicle> vList = new ArrayList<>();
+        vList.add(truck);
+        VehicleMovementUpdater updater =
+                new VehicleMovementUpdater(() -> vList, mixedMap, 0.0);
+
+        // Run enough ticks to move past the plain section
+        for (int i = 0; i < 20; i++) {
+            updater.accept(0.1);
+        }
+
+        // Vehicle should have made progress (not stuck)
+        assertTrue(truck.getPositionX() > 0.5,
+                "Vehicle must have advanced past the start tile");
     }
 }

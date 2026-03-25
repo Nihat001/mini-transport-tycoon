@@ -140,17 +140,27 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             vehicle.setStatus(VehicleStatus.MOVING);
         }
 
-        double remaining = vehicle.getSpeed() * deltaSeconds;
-        moveAlongPath(vehicle, route, remaining);
+        moveAlongPath(vehicle, route, deltaSeconds);
     }
 
     /**
-     * Moves the vehicle along its current path by up to {@code distanceLeft}
-     * tiles.  May cross multiple waypoints and even multiple stops in a single
-     * tick when the vehicle is fast enough or the delta is large.
+     * Moves the vehicle along its current path using a <em>time budget</em>.
+     *
+     * <p>For each waypoint the vehicle is heading toward, the effective speed is
+     * computed as {@code vehicle.getSpeed() × terrainSpeedModifier} where the
+     * modifier comes from the tile at the waypoint's coordinates.  This means
+     * vehicles slow down automatically when crossing forest tiles (0.7×) and
+     * travel at full speed on plains (1.0×).</p>
+     *
+     * <p>May cross multiple waypoints and even multiple stops in a single tick
+     * when the vehicle is fast or the delta is large.</p>
+     *
+     * @param vehicle      the vehicle to move
+     * @param route        the vehicle's assigned route
+     * @param timeRemaining simulation seconds available this tick
      */
-    private void moveAlongPath(Vehicle vehicle, Route route, double distanceLeft) {
-        while (distanceLeft > 0.0) {
+    private void moveAlongPath(Vehicle vehicle, Route route, double timeRemaining) {
+        while (timeRemaining > 0.0) {
             List<int[]> path = vehicle.getCurrentPath();
             int wpIndex = vehicle.getPathWaypointIndex();
 
@@ -161,32 +171,60 @@ public class VehicleMovementUpdater implements DoubleConsumer {
                 if (!vehicle.hasActivePath()) {
                     return;
                 }
-                // New path ready — continue the loop with remaining distance
+                // New path ready — continue the loop with remaining time
                 continue;
             }
 
+            int wpX = path.get(wpIndex)[0];
+            int wpY = path.get(wpIndex)[1];
+
+            // Scale vehicle speed by the terrain modifier of the tile being entered
+            double speedModifier = terrainSpeedModifier(wpX, wpY);
+            double effectiveSpeed = vehicle.getSpeed() * speedModifier;
+
             // Tile centres sit at (tileX + 0.5, tileY + 0.5)
-            double targetX = path.get(wpIndex)[0] + 0.5;
-            double targetY = path.get(wpIndex)[1] + 0.5;
+            double targetX = wpX + 0.5;
+            double targetY = wpY + 0.5;
             double dx = targetX - vehicle.getPositionX();
             double dy = targetY - vehicle.getPositionY();
             double dist = Math.sqrt(dx * dx + dy * dy);
 
-            if (dist <= distanceLeft) {
-                // Snap to waypoint and continue with leftover distance
+            if (effectiveSpeed <= 0.0) {
+                // Impassable terrain on the path (should not happen normally since
+                // A* only routes on road tiles, but guard defensively)
+                return;
+            }
+
+            double timeToReach = dist / effectiveSpeed;
+
+            if (timeToReach <= timeRemaining) {
+                // Snap to waypoint and continue with leftover time
                 vehicle.setPosition(targetX, targetY);
-                distanceLeft -= dist;
+                timeRemaining -= timeToReach;
                 vehicle.setPathWaypointIndex(wpIndex + 1);
             } else {
-                // Partial step toward waypoint
-                double ratio = distanceLeft / dist;
+                // Partial step — consume all remaining time
+                double distanceTraveled = effectiveSpeed * timeRemaining;
+                double ratio = distanceTraveled / dist;
                 vehicle.setPosition(
                         vehicle.getPositionX() + dx * ratio,
                         vehicle.getPositionY() + dy * ratio
                 );
-                distanceLeft = 0.0;
+                timeRemaining = 0.0;
             }
         }
+    }
+
+    /**
+     * Returns the speed modifier of the tile at the given map coordinates.
+     * Returns {@code 1.0} if the tile is {@code null} or out of bounds (fail-safe).
+     */
+    private double terrainSpeedModifier(int x, int y) {
+        if (!map.isInsideBounds(x, y)) {
+            return 1.0;
+        }
+        com.transporttycoon.model.tile.Tile tile = map.getTile(x, y);
+        return (tile != null) ? tile.getSpeedModifier() : 1.0;
     }
 
     /**
