@@ -3,7 +3,6 @@ package com.transporttycoon.model.map;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.tile.Tile;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;

@@ -81,7 +81,7 @@ public class GaragePane extends VBox {
         }
 
         Vehicle vehicle;
-        String id = type.name() + "-" + (selectedGarage.getVehicles().size() + 1);
+        String id = type.name() + "-" + (selectedGarage.getStoredVehicles().size() + 1);
         if (type == VehicleType.TRUCK) {
             vehicle = new Truck(id, selectedGarage.getX(), selectedGarage.getY());
         } else {

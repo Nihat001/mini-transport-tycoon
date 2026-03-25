@@ -6,6 +6,8 @@ import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.SimulationEngine;
+import com.transporttycoon.ui.GaragePane;
+import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.ObjectInfoPanel;
 import javafx.application.Platform;
 import javafx.application.Application;
@@ -35,6 +37,7 @@ public class MainApp extends Application {
         SELECT, ROAD, GARAGE
     }
 
+    private BuildTool currentTool = BuildTool.SELECT;
     private ObjectInfoPanel infoPanel;
 
     /**
