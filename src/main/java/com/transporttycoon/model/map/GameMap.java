@@ -6,6 +6,7 @@ import com.transporttycoon.model.tile.Tile;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Represents the game's tile-based map.
@@ -18,7 +19,7 @@ public class GameMap {
     private final int height;
     private final Tile[][] tiles;
     private final boolean[][] roads;
-    private final List<Garage> garages = new ArrayList<>();
+    private final List<Garage> garages = new CopyOnWriteArrayList<>();
 
     /**
      * Creates a new empty map with the given dimensions.

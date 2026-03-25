@@ -3,8 +3,11 @@ package com.transporttycoon;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.PlainTile;
+import com.transporttycoon.engine.EconomyUpdater;
+import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.MapView;
+import javafx.application.Platform;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
@@ -50,6 +53,8 @@ public class MainApp extends Application {
 
         com.transporttycoon.model.player.Player player = new com.transporttycoon.model.player.Player(100000);
         Label moneyLabel = new Label("Money: $" + player.getMoney());
+        Runnable refreshMoneyLabel = () -> Platform.runLater(() ->
+            moneyLabel.setText("Money: $" + (long) Math.floor(player.getMoney())));
 
         // Create a sample game map (placeholder)
         GameMap gameMap = new GameMap(20, 15); // 20x15 tiles
@@ -65,8 +70,7 @@ public class MainApp extends Application {
         showGarageButton.setOnAction(e -> {
             Stage garageStage = new Stage();
             garageStage.setTitle("Garage Management");
-            GaragePane garagePane = new GaragePane(gameMap, player, () ->
-                    moneyLabel.setText("Money: $" + (long)Math.floor(player.getMoney())));
+            GaragePane garagePane = new GaragePane(gameMap, player, refreshMoneyLabel);
             Scene garageScene = new Scene(garagePane, 320, 340);
             garageStage.setScene(garageScene);
             garageStage.initOwner(stage);
@@ -134,6 +138,10 @@ public class MainApp extends Application {
         Scene scene = new Scene(root, 1200, 700);
         stage.setTitle("Mini Transport Tycoon");
         stage.setScene(scene);
+        SimulationEngine simulationEngine = new SimulationEngine();
+        simulationEngine.addUpdateListener(new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel));
+        simulationEngine.start();
+        stage.setOnCloseRequest(event -> simulationEngine.stop());
         stage.show();
     }
 
