@@ -21,7 +21,12 @@ public enum TileType {
     FOREST,
 
     /**
-     * Water terrain - rivers and lakes, generally not buildable without special structures.
+     * Water terrain - rivers and lakes, generally not buildable without special structures (bridges).
      */
-    WATER
+    WATER,
+
+    /**
+     * Bridge terrain - special crossing structure built on water tiles to allow passage.
+     */
+    BRIDGE
 }
