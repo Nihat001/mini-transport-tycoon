@@ -42,25 +42,47 @@ import java.util.function.Supplier;
  */
 public class VehicleMovementUpdater implements DoubleConsumer {
 
+    /** Default time a vehicle dwells at each stop before departing (seconds). */
+    public static final double DEFAULT_DWELL_SECONDS = 2.0;
+
     private final Supplier<List<Vehicle>> vehicleSupplier;
     private final GameMap map;
+    private final double dwellSeconds;
 
     /**
-     * Creates a movement updater.
+     * Creates a movement updater with the default dwell time.
      *
      * @param vehicleSupplier supplies the list of vehicles to update each tick
      * @param map             the game map used for path-finding on the road network
      * @throws IllegalArgumentException if either argument is {@code null}
      */
     public VehicleMovementUpdater(Supplier<List<Vehicle>> vehicleSupplier, GameMap map) {
+        this(vehicleSupplier, map, DEFAULT_DWELL_SECONDS);
+    }
+
+    /**
+     * Creates a movement updater with a custom dwell time.
+     *
+     * @param vehicleSupplier supplies the list of vehicles to update each tick
+     * @param map             the game map used for path-finding on the road network
+     * @param dwellSeconds    seconds a vehicle waits at each stop before departing
+     * @throws IllegalArgumentException if vehicleSupplier or map is {@code null},
+     *                                  or dwellSeconds is negative
+     */
+    public VehicleMovementUpdater(Supplier<List<Vehicle>> vehicleSupplier, GameMap map,
+                                  double dwellSeconds) {
         if (vehicleSupplier == null) {
             throw new IllegalArgumentException("Vehicle supplier cannot be null");
         }
         if (map == null) {
             throw new IllegalArgumentException("Map cannot be null");
         }
+        if (dwellSeconds < 0) {
+            throw new IllegalArgumentException("Dwell time cannot be negative");
+        }
         this.vehicleSupplier = vehicleSupplier;
         this.map = map;
+        this.dwellSeconds = dwellSeconds;
     }
 
     /**
@@ -96,6 +118,16 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         Route route = vehicle.getAssignedRoute();
         if (route == null || !route.isValid()) {
             return;
+        }
+
+        // --- Dwell phase: vehicle is waiting at a stop before departing ---
+        if (vehicle.tickDwell(deltaSeconds)) {
+            // Still dwelling — don't move this tick
+            return;
+        }
+        // Dwell just finished or was already 0 — switch to MOVING if we were LOADING
+        if (vehicle.getStatus() == VehicleStatus.LOADING) {
+            vehicle.setStatus(VehicleStatus.MOVING);
         }
 
         // If the vehicle has no active path, compute the next one
@@ -159,31 +191,53 @@ public class VehicleMovementUpdater implements DoubleConsumer {
 
     /**
      * Called when the vehicle finishes the path segment to its current target
-     * stop.  Decides whether to advance to the next stop or end the route.
+     * stop.  Applies dwell time and decides the next stop based on the route
+     * type and the vehicle's current direction.
+     *
+     * <ul>
+     *   <li><b>Circular routes</b> — always advance forward, wrapping at the end.</li>
+     *   <li><b>Linear routes</b> — vehicles travel forward to the last stop, then
+     *       reverse direction and travel back to the first stop (ping-pong).</li>
+     * </ul>
      */
     private void onReachedStop(Vehicle vehicle, Route route) {
-        List<Stop> stops = route.getStops();
-        int nextIndex = vehicle.getVehicleStopIndex() + 1;
+        // Dwell at the stop before moving to the next one
+        vehicle.setDwellTimeRemaining(dwellSeconds);
+        vehicle.setStatus(VehicleStatus.LOADING);
 
-        if (nextIndex >= stops.size()) {
-            if (route.isCircular()) {
-                // Wrap around to the first stop
-                vehicle.setVehicleStopIndex(0);
-                if (!computeNextPath(vehicle, route)) {
-                    vehicle.setStatus(VehicleStatus.IDLE);
-                }
-            } else {
-                // Linear route fully completed
-                vehicle.setCurrentPath(null);
-                vehicle.setVehicleStopIndex(0);
-                vehicle.setStatus(VehicleStatus.IDLE);
-            }
-        } else {
+        List<Stop> stops = route.getStops();
+        int currentIndex = vehicle.getVehicleStopIndex();
+
+        if (route.isCircular()) {
+            // Circular: always move forward, wrap around
+            int nextIndex = (currentIndex + 1) % stops.size();
             vehicle.setVehicleStopIndex(nextIndex);
-            if (!computeNextPath(vehicle, route)) {
-                vehicle.setStatus(VehicleStatus.IDLE);
+        } else {
+            // Linear: ping-pong — reverse direction at the endpoints
+            int direction = vehicle.getRouteDirection();
+            int nextIndex = currentIndex + direction;
+
+            if (nextIndex < 0) {
+                // Hit the start — flip to forward and go to index 1
+                vehicle.setRouteDirection(1);
+                nextIndex = 1;
+            } else if (nextIndex >= stops.size()) {
+                // Hit the end — flip to backward and go to the second-to-last stop
+                vehicle.setRouteDirection(-1);
+                nextIndex = stops.size() - 2;
             }
+
+            // Guard against degenerate routes (only 2 stops — nextIndex might be
+            // out of bounds after the edge flip above if stops.size() == 2)
+            if (nextIndex < 0) {
+                nextIndex = 0;
+            }
+
+            vehicle.setVehicleStopIndex(nextIndex);
         }
+
+        // Pre-compute the path for the next segment (vehicle won't move until dwell is done)
+        computeNextPath(vehicle, route);
     }
 
     /**
