@@ -6,6 +6,7 @@ import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.SimulationEngine;
+import com.transporttycoon.engine.SimpleGarageShuttleUpdater;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.ObjectInfoPanel;
@@ -38,6 +39,7 @@ public class MainApp extends Application {
     }
 
     private BuildTool currentTool = BuildTool.SELECT;
+    private boolean simulationRunning = false;
     private ObjectInfoPanel infoPanel;
 
     /**
@@ -66,6 +68,7 @@ public class MainApp extends Application {
         }
         MapView mapView = new MapView();
         mapView.setGameMap(gameMap);
+        SimpleGarageShuttleUpdater shuttleUpdater = new SimpleGarageShuttleUpdater(gameMap::getGarages, gameMap);
 
         Button showGarageButton = new Button("Garage Window");
         showGarageButton.setOnAction(e -> {
@@ -81,7 +84,15 @@ public class MainApp extends Application {
             garageStage.show();
         });
 
-        HBox topBar = new HBox(20, titleLabel, moneyLabel, showGarageButton);
+        Button simulationButton = new Button("Start Simulation");
+        Label simulationLabel = new Label("Simulation: Paused");
+        simulationButton.setOnAction(e -> {
+            simulationRunning = !simulationRunning;
+            simulationButton.setText(simulationRunning ? "Pause Simulation" : "Start Simulation");
+            simulationLabel.setText(simulationRunning ? "Simulation: Running" : "Simulation: Paused");
+        });
+
+        HBox topBar = new HBox(20, titleLabel, moneyLabel, showGarageButton, simulationButton, simulationLabel);
         topBar.setPadding(new Insets(10));
 
         Button selectButton = new Button("Select Tool");
@@ -105,6 +116,7 @@ public class MainApp extends Application {
                 // Show information about the selected tile
                 Tile selectedTile = gameMap.getTile(x, y);
                 infoPanel.showTileInfo(selectedTile, gameMap);
+                infoPanel.setError("");
 
                 // Check if there's a garage at this position
                 boolean garageFound = false;
@@ -126,7 +138,8 @@ public class MainApp extends Application {
                 if (gameMap.canBuildRoad(x, y)) {
                     gameMap.buildRoad(x, y);
                     mapView.refresh();
-                    infoPanel.setError("Built road at " + x + "," + y);
+                    infoPanel.setError("");
+                    infoPanel.setStatus("Built road at " + x + "," + y);
                 } else {
                     infoPanel.setError("Cannot build road at " + x + "," + y);
                 }
@@ -139,7 +152,8 @@ public class MainApp extends Application {
                     gameMap.placeGarage(newGarage);
                     mapView.setGarages(gameMap.getGarages());
                     mapView.syncVehiclesFromGarages();
-                    infoPanel.setError("Placed garage at " + x + "," + y);
+                    infoPanel.setError("");
+                    infoPanel.setStatus("Placed garage at " + x + "," + y);
                 } else {
                     infoPanel.setError("Cannot place garage at " + x + "," + y);
                 }
@@ -157,6 +171,13 @@ public class MainApp extends Application {
         SimulationEngine simulationEngine = new SimulationEngine();
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
         simulationEngine.addUpdateListener(economyUpdater);
+        simulationEngine.addUpdateListener(deltaSeconds -> {
+            if (!simulationRunning) {
+                return;
+            }
+            shuttleUpdater.accept(deltaSeconds);
+            mapView.syncVehiclesFromGarages();
+        });
         simulationEngine.start();
         stage.setOnCloseRequest(event -> simulationEngine.stop());
         stage.show();

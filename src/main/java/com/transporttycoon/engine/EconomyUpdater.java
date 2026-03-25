@@ -64,7 +64,7 @@ public class EconomyUpdater implements DoubleConsumer {
 
         for (Garage garage : garages) {
             for (Vehicle vehicle : garage.getStoredVehicles()) {
-                if (vehicle.getStatus() == VehicleStatus.IDLE) {
+                if (!isEconomicallyActive(vehicle)) {
                     continue;
                 }
 
@@ -104,5 +104,12 @@ public class EconomyUpdater implements DoubleConsumer {
             }
             player.spendMoney(Math.min(balance, expense));
         }
+    }
+
+    private boolean isEconomicallyActive(Vehicle vehicle) {
+        if (vehicle.getStatus() == VehicleStatus.IDLE) {
+            return false;
+        }
+        return vehicle.getAssignedRoute() != null && vehicle.getCurrentLoad() > 0;
     }
 }
