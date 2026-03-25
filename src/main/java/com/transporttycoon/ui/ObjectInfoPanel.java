@@ -1,0 +1,179 @@
+package com.transporttycoon.ui;
+
+import com.transporttycoon.model.Garage;
+import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.model.tile.Tile;
+import com.transporttycoon.model.vehicle.Vehicle;
+import javafx.geometry.Insets;
+import javafx.scene.control.Label;
+import javafx.scene.layout.VBox;
+
+/**
+ * UI panel for displaying detailed information about selected game objects.
+ *
+ * <p>This panel shows relevant details when the player selects tiles, vehicles,
+ * garages, or other game objects using the SELECT tool. The displayed information
+ * varies based on the type of selected object.</p>
+ *
+ * <p>For tiles: terrain type, coordinates, buildability, traversability, modifiers</p>
+ * <p>For garages: name, position, capacity, stored vehicles, maintenance cost</p>
+ * <p>For vehicles: ID, type, status, position, route, load/capacity</p>
+ *
+ * @author Member 4
+ * @since Milestone 2
+ */
+public class ObjectInfoPanel extends VBox {
+
+    private Label titleLabel;
+    private Label detailsLabel;
+    private Label statusLabel;
+    private Label errorLabel;
+
+    /**
+     * Creates a new object info panel with default styling.
+     */
+    public ObjectInfoPanel() {
+        setPadding(new Insets(10));
+        setSpacing(8);
+        setStyle("-fx-border-color: gray; -fx-background-color: #ffffff;");
+        setPrefWidth(250);
+
+        titleLabel = new Label("Object Info");
+        titleLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+
+        detailsLabel = new Label("Select a tile or object to view details...");
+        detailsLabel.setWrapText(true);
+
+        statusLabel = new Label("Mode: SELECT");
+        statusLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #666666;");
+
+        errorLabel = new Label();
+        errorLabel.setStyle("-fx-text-fill: #cc0000;");
+
+        getChildren().addAll(titleLabel, statusLabel, errorLabel, detailsLabel);
+    }
+
+    /**
+     * Updates the panel to display information about a selected tile.
+     *
+     * @param tile the selected tile
+     * @param gameMap the game map to check for roads
+     */
+    public void showTileInfo(Tile tile, GameMap gameMap) {
+        if (tile == null) {
+            clearInfo();
+            return;
+        }
+
+        StringBuilder info = new StringBuilder();
+        info.append("Tile Information\n");
+        info.append("Type: ").append(tile.getTileType()).append("\n");
+        info.append("Position: (").append(tile.getX()).append(", ").append(tile.getY()).append(")\n");
+        info.append("Buildable: ").append(tile.isBuildable() ? "Yes" : "No").append("\n");
+        info.append("Traversable: ").append(tile.isTraversable() ? "Yes" : "No").append("\n");
+
+        if (gameMap != null && gameMap.hasRoad(tile.getX(), tile.getY())) {
+            info.append("Has Road: Yes\n");
+        } else {
+            info.append("Has Road: No\n");
+        }
+
+        if (tile.getConstructionCostModifier() != 1.0) {
+            info.append("Construction Cost: ").append(String.format("%.1fx", tile.getConstructionCostModifier())).append("\n");
+        }
+
+        if (tile.getSpeedModifier() != 1.0) {
+            info.append("Speed Modifier: ").append(String.format("%.1fx", tile.getSpeedModifier())).append("\n");
+        }
+
+        detailsLabel.setText(info.toString());
+    }
+
+    /**
+     * Updates the panel to display information about a selected garage.
+     *
+     * @param garage the selected garage
+     */
+    public void showGarageInfo(Garage garage) {
+        if (garage == null) {
+            clearInfo();
+            return;
+        }
+
+        StringBuilder info = new StringBuilder();
+        info.append("Garage Information\n");
+        info.append("Name: ").append(garage.getName()).append("\n");
+        info.append("Position: (").append(garage.getX()).append(", ").append(garage.getY()).append(")\n");
+        info.append("Capacity: ").append(garage.getVehicleCount()).append("/").append(garage.getCapacity()).append("\n");
+        info.append("Available Space: ").append(garage.getRemainingCapacity()).append("\n");
+
+        if (garage.getVehicleCount() > 0) {
+            info.append("Maintenance Cost: $").append(String.format("%.1f", garage.calculateMaintenanceCost())).append("/time unit\n");
+            info.append("\nStored Vehicles:\n");
+            for (Vehicle vehicle : garage.getStoredVehicles()) {
+                info.append("• ").append(vehicle.getId()).append(" (").append(vehicle.getType()).append(")\n");
+            }
+        }
+
+        detailsLabel.setText(info.toString());
+    }
+
+    /**
+     * Updates the panel to display information about a selected vehicle.
+     *
+     * @param vehicle the selected vehicle
+     */
+    public void showVehicleInfo(Vehicle vehicle) {
+        if (vehicle == null) {
+            clearInfo();
+            return;
+        }
+
+        StringBuilder info = new StringBuilder();
+        info.append("Vehicle Information\n");
+        info.append("ID: ").append(vehicle.getId()).append("\n");
+        info.append("Type: ").append(vehicle.getType()).append("\n");
+        info.append("Status: ").append(vehicle.getStatus()).append("\n");
+        info.append("Position: (").append(String.format("%.1f", vehicle.getPositionX()))
+             .append(", ").append(String.format("%.1f", vehicle.getPositionY())).append(")\n");
+        info.append("Capacity: ").append(vehicle.getCurrentLoad()).append("/").append(vehicle.getCapacity()).append("\n");
+        info.append("Speed: ").append(String.format("%.1f", vehicle.getSpeed())).append(" tiles/sec\n");
+
+        if (vehicle.getAssignedRoute() != null) {
+            info.append("Route: Assigned\n");
+        } else {
+            info.append("Route: None\n");
+        }
+
+        detailsLabel.setText(info.toString());
+    }
+
+    /**
+     * Updates the status message displayed in the panel.
+     *
+     * @param status the status message to display
+     */
+    public void setStatus(String status) {
+        statusLabel.setText(status);
+    }
+
+    /**
+     * Updates the error message displayed in the panel.
+     *
+     * @param error the error message to display, or null/empty to clear
+     */
+    public void setError(String error) {
+        if (error == null || error.trim().isEmpty()) {
+            errorLabel.setText("");
+        } else {
+            errorLabel.setText("Error: " + error);
+        }
+    }
+
+    /**
+     * Clears all object-specific information from the panel.
+     */
+    public void clearInfo() {
+        detailsLabel.setText("Select a tile or object to view details...");
+    }
+}

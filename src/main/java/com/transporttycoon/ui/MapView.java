@@ -134,14 +134,21 @@ public class MapView extends Pane {
     /**
      * Returns the color to use for rendering a tile.
      *
-     * <p>This is a placeholder implementation. Subclasses of Tile should
-     * override or provide specific colors in the future.</p>
+     * <p>This implementation shows different colors for different terrain types.</p>
      *
      * @param tile the tile to get color for
      * @return the color for the tile
      */
     private Color getTileColor(Tile tile) {
-        // Placeholder: all tiles are green for now
-        return Color.GREEN;
+        if (tile == null) {
+            return Color.BLACK;
+        }
+
+        return switch (tile.getTileType()) {
+            case PLAIN -> Color.GREEN;
+            case FOREST -> Color.DARKGREEN;
+            case WATER -> Color.BLUE;
+            case BRIDGE -> Color.BROWN;
+        };
     }
 }
