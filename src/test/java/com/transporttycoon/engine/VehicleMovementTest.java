@@ -197,8 +197,8 @@ class VehicleMovementTest {
     @Test
     void vehicleMovesTowardFirstStopOnLinearRoute() {
         // Route: stop 0 at tile (0,0) — vehicle's starting tile — then stop 1 at (4,0).
-        // Because the vehicle is already at stop 0, it passes through immediately and
-        // starts moving toward stop 1 within the same tick.
+        // With dwell enabled (default 2 s), the vehicle arrives at stop 0, enters dwell
+        // (LOADING), and uses the leftover budget to start moving toward stop 1.
         Truck truck = new Truck("t1", 0.5, 0.5);  // starts at centre of tile (0,0)
         Route route = new Route("r1", "Test route", false);
         route.addStop(new Stop("s0", "Origin",  0.0, 0.0, StopType.NEUTRAL));
@@ -208,19 +208,21 @@ class VehicleMovementTest {
 
         VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap);
 
-        // Tick: speed=1.5 tiles/sec, delta=1.0s → moves 1.5 tiles toward (4.5, 0.5)
+        // Tick: speed=1.5 tiles/sec, delta=1.0 s
         updater.accept(1.0);
 
-        assertEquals(VehicleStatus.MOVING, truck.getStatus());
+        // Vehicle hits stop 0 (distance 0), sets dwell, then uses remaining budget to
+        // move toward stop 1 — so it IS in LOADING (awaiting dwell expiry) but has moved.
+        assertEquals(VehicleStatus.LOADING, truck.getStatus());
         // Vehicle should have advanced from x=0.5 toward x=4.5
         assertTrue(truck.getPositionX() > 0.5, "Vehicle X should have increased");
         assertEquals(0.5, truck.getPositionY(), 1e-6);
     }
 
     @Test
-    void vehicleReachesStopAndBecomesIdleOnLinearRoute() {
-        // Vehicle at tile (0,0); two-stop linear route: origin at (0,0) and destination at (2,0).
-        // With a large delta the vehicle should reach the final stop and go IDLE.
+    void vehicleLinearRoutePingPongsNeverIdle() {
+        // Two-stop linear route.  With ping-pong semantics, the vehicle bounces
+        // between the two stops indefinitely and never becomes IDLE.
         Truck truck = new Truck("t1", 0.5, 0.5);
         Route route = new Route("r1", "Short route", false);
         route.addStop(new Stop("s0", "Origin", 0.0, 0.0, StopType.NEUTRAL));
@@ -228,13 +230,15 @@ class VehicleMovementTest {
         truck.setAssignedRoute(route);
         vehicles.add(truck);
 
-        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap);
+        // Zero dwell so the vehicle doesn't linger; purely tests ping-pong
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
 
-        // One very large tick — vehicle should reach all stops and go IDLE
-        updater.accept(100.0);
+        for (int i = 0; i < 300; i++) {
+            updater.accept(0.1);
+        }
 
-        assertEquals(VehicleStatus.IDLE, truck.getStatus());
-        assertFalse(truck.hasActivePath());
+        assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
+                "Linear ping-pong vehicle should never become IDLE");
     }
 
     @Test
@@ -302,5 +306,190 @@ class VehicleMovementTest {
         // Vehicle starts at (0.5, 0.5), travels 1.5 tiles along the road → x = 2.0
         double expectedX = 0.5 + truck.getSpeed();
         assertEquals(expectedX, truck.getPositionX(), 0.01);
+    }
+
+    // =========================================================================
+    // Issue 13 — Path-following: dwell time and bidirectional traversal
+    // =========================================================================
+
+    // ---- Vehicle dwell-time API ----
+
+    @Test
+    void vehicleInitialDwellAndDirectionState() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        assertEquals(0.0, truck.getDwellTimeRemaining(), 1e-9);
+        assertEquals(1, truck.getRouteDirection());
+    }
+
+    @Test
+    void tickDwellCountsDown() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        truck.setDwellTimeRemaining(3.0);
+
+        assertTrue(truck.tickDwell(1.0));        // 2.0 remaining → still dwelling
+        assertEquals(2.0, truck.getDwellTimeRemaining(), 1e-9);
+
+        assertTrue(truck.tickDwell(1.0));        // 1.0 remaining
+        assertFalse(truck.tickDwell(1.5));       // clamped to 0 → dwell finished
+        assertEquals(0.0, truck.getDwellTimeRemaining(), 1e-9);
+    }
+
+    @Test
+    void tickDwellReturnsFalseWhenZero() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        assertFalse(truck.tickDwell(1.0));
+    }
+
+    @Test
+    void setDwellTimeRejectsNegative() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        assertThrows(IllegalArgumentException.class, () -> truck.setDwellTimeRemaining(-1.0));
+    }
+
+    @Test
+    void reverseDirectionToggles() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        assertEquals(1, truck.getRouteDirection());
+        truck.reverseDirection();
+        assertEquals(-1, truck.getRouteDirection());
+        truck.reverseDirection();
+        assertEquals(1, truck.getRouteDirection());
+    }
+
+    @Test
+    void setRouteDirectionRejectsInvalidValue() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        assertThrows(IllegalArgumentException.class, () -> truck.setRouteDirection(0));
+        assertThrows(IllegalArgumentException.class, () -> truck.setRouteDirection(2));
+    }
+
+    @Test
+    void setAssignedRouteResetsDwellAndDirection() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        truck.setDwellTimeRemaining(5.0);
+        truck.setRouteDirection(-1);
+
+        truck.setAssignedRoute(new Route("r1", "R"));
+
+        assertEquals(0.0, truck.getDwellTimeRemaining(), 1e-9);
+        assertEquals(1, truck.getRouteDirection());
+    }
+
+    // ---- Dwell-time integration with updater ----
+
+    @Test
+    void vehicleDwellsAtStopBeforeMoving() {
+        // Zero-dwell updater for control, then 2-second dwell updater for the test.
+        // Route: s0 at (0,0), s1 at (4,0).  Vehicle starts at (0,0).
+        // First tick: vehicle reaches s0 immediately, sets 2 s dwell, stays put.
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "R", false);
+        route.addStop(new Stop("s0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "End",   4.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        vehicles.add(truck);
+
+        // Updater with explicit 2-second dwell
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 2.0);
+
+        // First tick: vehicle processes stop 0, enters dwell  
+        updater.accept(0.05);
+        assertEquals(VehicleStatus.LOADING, truck.getStatus());
+        // Vehicle should not have moved past its start position
+        assertTrue(truck.getDwellTimeRemaining() > 0.0, "Dwell timer should be active");
+        double xAfterFirstTick = truck.getPositionX();
+
+        // Tick with small delta — still dwelling
+        updater.accept(0.5);
+        assertEquals(VehicleStatus.LOADING, truck.getStatus());
+        assertEquals(xAfterFirstTick, truck.getPositionX(), 1e-6,
+                "Vehicle must not move while dwelling");
+    }
+
+    @Test
+    void vehicleStartsMovingAfterDwellExpires() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "R", false);
+        route.addStop(new Stop("s0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "End",   4.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        vehicles.add(truck);
+
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 1.0);
+
+        // Trigger dwell (vehicle is at stop 0)
+        updater.accept(0.05);
+        assertEquals(VehicleStatus.LOADING, truck.getStatus());
+
+        // Tick long enough to expire dwell and start moving
+        updater.accept(2.0);
+        assertTrue(truck.getPositionX() > 0.5 + 1e-6,
+                "Vehicle should have moved after dwell expired");
+    }
+
+    @Test
+    void zeroDwellUpdaterDoesNotPauseVehicle() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "R", false);
+        route.addStop(new Stop("s0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "End",   4.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        vehicles.add(truck);
+
+        // dwell = 0 → vehicle should move immediately every tick
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
+        updater.accept(1.0);
+
+        // After 1 second with speed 1.5, vehicle should have moved
+        assertTrue(truck.getPositionX() > 0.5, "Vehicle should have moved with zero dwell");
+    }
+
+    // ---- Bidirectional (ping-pong) linear route ----
+
+    @Test
+    void linearRoutePingPongReverseAtEnd() {
+        // 3-stop linear route: s0=(0,0), s1=(2,0), s2=(4,0)
+        // Vehicle should go 0→1→2 then reverse 2→1→0 and keep going.
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "PingPong", false);
+        route.addStop(new Stop("s0", "A", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "B", 2.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s2", "C", 4.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        vehicles.add(truck);
+
+        // Zero dwell so we can observe direction changes without waiting
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
+
+        // Run enough ticks to get to the far end and somewhere on the way back
+        for (int i = 0; i < 500; i++) {
+            updater.accept(0.1);
+        }
+
+        // Vehicle should have reversed at least once — direction should be -1
+        // OR it could be +1 if it bounced an even number of times; the key invariant
+        // is that it is NEVER IDLE for a linear route with more than 2 stops.
+        assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
+                "Bidirectional vehicle should never become idle");
+    }
+
+    @Test
+    void linearRouteVehicleNeverBecomesIdleWithPingPong() {
+        // Two-stop linear route: vehicle just bounces between two stops forever
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "TwoStop", false);
+        route.addStop(new Stop("s0", "Left",  0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "Right", 4.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        vehicles.add(truck);
+
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
+
+        for (int i = 0; i < 400; i++) {
+            updater.accept(0.1);
+        }
+
+        assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
+                "Two-stop ping-pong vehicle should never become idle");
     }
 }

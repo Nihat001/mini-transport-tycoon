@@ -30,6 +30,17 @@ public abstract class Vehicle {
      * same Route object without interfering with each other.
      */
     private int vehicleStopIndex;
+    /**
+     * Seconds remaining before the vehicle departs from its current stop.
+     * While > 0 the vehicle is dwelling (status = LOADING) and does not move.
+     */
+    private double dwellTimeRemaining;
+    /**
+     * Direction of travel along the route stops.
+     * +1 = forward (stop 0 → last stop), -1 = backward (last stop → stop 0).
+     * Only meaningful for bidirectional linear routes; circular routes always use +1.
+     */
+    private int routeDirection;
 
     /**
      * Initialize a new vehicle with its properties.
@@ -57,6 +68,8 @@ public abstract class Vehicle {
         this.currentPath = null;
         this.pathWaypointIndex = 0;
         this.vehicleStopIndex = 0;
+        this.dwellTimeRemaining = 0.0;
+        this.routeDirection = 1;
     }
 
     /**
@@ -203,6 +216,8 @@ public abstract class Vehicle {
         this.currentPath = null;
         this.pathWaypointIndex = 0;
         this.vehicleStopIndex = 0;
+        this.dwellTimeRemaining = 0.0;
+        this.routeDirection = 1;
     }
 
     // -------------------------------------------------------------------------
@@ -274,6 +289,77 @@ public abstract class Vehicle {
      */
     public void setVehicleStopIndex(int index) {
         this.vehicleStopIndex = index;
+    }
+
+    // -------------------------------------------------------------------------
+    // Path-following API
+    // -------------------------------------------------------------------------
+
+    /**
+     * Returns the remaining dwell time in seconds.
+     * While this value is {@code > 0} the vehicle is waiting at a stop.
+     *
+     * @return dwell seconds remaining
+     */
+    public double getDwellTimeRemaining() {
+        return dwellTimeRemaining;
+    }
+
+    /**
+     * Sets the dwell time remaining.
+     *
+     * @param seconds non-negative dwell time in seconds
+     * @throws IllegalArgumentException if seconds is negative
+     */
+    public void setDwellTimeRemaining(double seconds) {
+        if (seconds < 0) {
+            throw new IllegalArgumentException("Dwell time cannot be negative");
+        }
+        this.dwellTimeRemaining = seconds;
+    }
+
+    /**
+     * Decrements the dwell timer by {@code delta} seconds, clamping at zero.
+     *
+     * @param delta elapsed seconds
+     * @return {@code true} if the vehicle is still dwelling after the update
+     */
+    public boolean tickDwell(double delta) {
+        if (dwellTimeRemaining <= 0.0) {
+            return false;
+        }
+        dwellTimeRemaining = Math.max(0.0, dwellTimeRemaining - delta);
+        return dwellTimeRemaining > 0.0;
+    }
+
+    /**
+     * Returns the current route travel direction: {@code +1} (forward) or
+     * {@code -1} (backward).
+     *
+     * @return route direction
+     */
+    public int getRouteDirection() {
+        return routeDirection;
+    }
+
+    /**
+     * Sets the route travel direction.
+     *
+     * @param direction {@code +1} for forward, {@code -1} for backward
+     * @throws IllegalArgumentException if direction is not ±1
+     */
+    public void setRouteDirection(int direction) {
+        if (direction != 1 && direction != -1) {
+            throw new IllegalArgumentException("Route direction must be +1 or -1");
+        }
+        this.routeDirection = direction;
+    }
+
+    /**
+     * Reverses the current route travel direction.
+     */
+    public void reverseDirection() {
+        this.routeDirection = -this.routeDirection;
     }
 
     /**
