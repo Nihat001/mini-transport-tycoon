@@ -74,9 +74,10 @@ public class EconomyUpdater implements DoubleConsumer {
         }
 
         double netChange = totalIncome - totalCosts;
+        boolean moneyChanged = netChange != 0.0;
         applyNetChange(netChange);
 
-        if (onMoneyChanged != null) {
+        if (moneyChanged && onMoneyChanged != null) {
             onMoneyChanged.run();
         }
     }
