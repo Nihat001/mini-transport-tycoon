@@ -140,7 +140,7 @@ public class ObjectInfoPanel extends VBox {
         info.append("Speed: ").append(String.format("%.1f", vehicle.getSpeed())).append(" tiles/sec\n");
 
         if (vehicle.getAssignedRoute() != null) {
-            info.append("Route: Assigned\n");
+            info.append("Route: ").append(vehicle.getAssignedRoute().getName()).append("\n");
         } else {
             info.append("Route: None\n");
         }
