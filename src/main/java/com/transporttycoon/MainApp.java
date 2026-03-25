@@ -3,10 +3,10 @@ package com.transporttycoon;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.PlainTile;
+import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.SimulationEngine;
-import com.transporttycoon.ui.GaragePane;
-import com.transporttycoon.ui.MapView;
+import com.transporttycoon.ui.ObjectInfoPanel;
 import javafx.application.Platform;
 import javafx.application.Application;
 import javafx.geometry.Insets;
@@ -35,9 +35,7 @@ public class MainApp extends Application {
         SELECT, ROAD, GARAGE
     }
 
-    private BuildTool currentTool = BuildTool.SELECT;
-    private Label statusLabel;
-    private Label errorMessageLabel;
+    private ObjectInfoPanel infoPanel;
 
     /**
      * JavaFX application entry point.
@@ -94,17 +92,37 @@ public class MainApp extends Application {
         toolBar.setPadding(new Insets(10));
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
-        statusLabel = new Label("Mode: SELECT");
-        errorMessageLabel = new Label();
+        infoPanel = new ObjectInfoPanel();
 
         mapView.setOnTileClick((x, y) -> {
+            if (currentTool == BuildTool.SELECT) {
+                // Show information about the selected tile
+                Tile selectedTile = gameMap.getTile(x, y);
+                infoPanel.showTileInfo(selectedTile, gameMap);
+
+                // Check if there's a garage at this position
+                boolean garageFound = false;
+                for (Garage garage : gameMap.getGarages()) {
+                    if (garage.getX() == x && garage.getY() == y) {
+                        infoPanel.showGarageInfo(garage);
+                        garageFound = true;
+                        break;
+                    }
+                }
+
+                if (!garageFound) {
+                    infoPanel.setError(""); // Clear any previous error
+                }
+                return;
+            }
+
             if (currentTool == BuildTool.ROAD) {
                 if (gameMap.canBuildRoad(x, y)) {
                     gameMap.buildRoad(x, y);
                     mapView.refresh();
-                    errorMessageLabel.setText("Built road at " + x + "," + y);
+                    infoPanel.setError("Built road at " + x + "," + y);
                 } else {
-                    errorMessageLabel.setText("Cannot build road at " + x + "," + y);
+                    infoPanel.setError("Cannot build road at " + x + "," + y);
                 }
                 return;
             }
@@ -114,21 +132,12 @@ public class MainApp extends Application {
                     Garage newGarage = new Garage("Garage " + (gameMap.getGarages().size() + 1), x, y, 5);
                     gameMap.placeGarage(newGarage);
                     mapView.setGarages(gameMap.getGarages());
-                    errorMessageLabel.setText("Placed garage at " + x + "," + y);
+                    infoPanel.setError("Placed garage at " + x + "," + y);
                 } else {
-                    errorMessageLabel.setText("Cannot place garage at " + x + "," + y);
+                    infoPanel.setError("Cannot place garage at " + x + "," + y);
                 }
             }
         });
-
-        VBox infoPanel = new VBox(10,
-                new Label("Object Info"),
-                statusLabel,
-                errorMessageLabel,
-                new Label("Select a tile or object...")
-        );
-        infoPanel.setPadding(new Insets(10));
-        infoPanel.setStyle("-fx-border-color: gray; -fx-background-color: #ffffff;");
 
         root.setTop(topBar);
         root.setLeft(toolBar);
@@ -162,12 +171,9 @@ public class MainApp extends Application {
         // Highlight selected button
         selectedButton.setStyle("-fx-background-color: lightblue;");
 
-        if (statusLabel != null) {
-            statusLabel.setText("Mode: " + tool.name());
-        }
-        if (errorMessageLabel != null) {
-            errorMessageLabel.setText("");
-        }
+        infoPanel.setStatus("Mode: " + tool.name());
+        infoPanel.setError("");
+        infoPanel.clearInfo();
     }
 
     /**
