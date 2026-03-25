@@ -196,6 +196,34 @@ class VehicleMovementTest {
     }
 
     @Test
+    void vehicleBeginsMovingWhenRouteAssignedAtRuntime() {
+        // Vehicle starts with no route and should be idle
+        Truck truck = new Truck("t_runtime", 0.5, 0.5);
+        vehicles.add(truck);
+
+        // Use zero dwell so movement is immediate after assignment
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
+
+        // Confirm initial idle state
+        updater.accept(0.5);
+        assertEquals(VehicleStatus.IDLE, truck.getStatus());
+
+        // Assign a simple route at runtime
+        Route route = new Route("r_runtime", "Runtime Route", false);
+        route.addStop(new Stop("s0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "End", 2.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+
+        // Tick the updater — vehicle should start moving
+        updater.accept(1.0);
+
+        assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
+                "Vehicle should no longer be idle after route assigned");
+        assertTrue(truck.getPositionX() > 0.5,
+                "Vehicle should have moved after route assignment");
+    }
+
+    @Test
     void vehicleMovesTowardFirstStopOnLinearRoute() {
         // Route: stop 0 at tile (0,0) — vehicle's starting tile — then stop 1 at (4,0).
         // With dwell enabled (default 2 s), the vehicle arrives at stop 0, enters dwell
