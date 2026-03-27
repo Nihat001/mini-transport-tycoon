@@ -6,7 +6,7 @@ import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.SimulationEngine;
-import com.transporttycoon.engine.SimpleGarageShuttleUpdater;
+import com.transporttycoon.engine.VehicleMovementUpdater;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.ObjectInfoPanel;
@@ -68,21 +68,13 @@ public class MainApp extends Application {
         }
         MapView mapView = new MapView();
         mapView.setGameMap(gameMap);
-        SimpleGarageShuttleUpdater shuttleUpdater = new SimpleGarageShuttleUpdater(gameMap::getGarages, gameMap);
 
-        Button showGarageButton = new Button("Garage Window");
-        showGarageButton.setOnAction(e -> {
-            Stage garageStage = new Stage();
-            garageStage.setTitle("Garage Management");
-            GaragePane garagePane = new GaragePane(gameMap, player, () -> {
-                refreshMoneyLabel.run();
-                mapView.syncVehiclesFromGarages();
-            });
-            Scene garageScene = new Scene(garagePane, 320, 340);
-            garageStage.setScene(garageScene);
-            garageStage.initOwner(stage);
-            garageStage.show();
-        });
+        // Collect all vehicles from all garages for the movement updater
+        VehicleMovementUpdater movementUpdater = new VehicleMovementUpdater(
+                () -> gameMap.getGarages().stream()
+                        .flatMap(g -> g.getStoredVehicles().stream())
+                        .collect(java.util.stream.Collectors.toList()),
+                gameMap);
 
         Button simulationButton = new Button("Start Simulation");
         Label simulationLabel = new Label("Simulation: Paused");
@@ -92,7 +84,10 @@ public class MainApp extends Application {
             simulationLabel.setText(simulationRunning ? "Simulation: Running" : "Simulation: Paused");
         });
 
-        HBox topBar = new HBox(20, titleLabel, moneyLabel, showGarageButton, simulationButton, simulationLabel);
+        Label hint = new Label("Click a garage on the map (Select Tool) to open it.");
+        hint.setStyle("-fx-font-style: italic; -fx-text-fill: #555;");
+
+        HBox topBar = new HBox(20, titleLabel, moneyLabel, simulationButton, simulationLabel, hint);
         topBar.setPadding(new Insets(10));
 
         Button selectButton = new Button("Select Tool");
@@ -124,6 +119,16 @@ public class MainApp extends Application {
                     if (garage.getX() == x && garage.getY() == y) {
                         infoPanel.showGarageInfo(garage);
                         garageFound = true;
+                        // Open the garage window for this specific garage
+                        Stage garageStage = new Stage();
+                        garageStage.setTitle(garage.getName());
+                        GaragePane garagePane = new GaragePane(garage, gameMap, player, () -> {
+                            refreshMoneyLabel.run();
+                            mapView.syncVehiclesFromGarages();
+                        }, garageStage);
+                        garageStage.setScene(new Scene(garagePane, 340, 420));
+                        garageStage.initOwner(stage);
+                        garageStage.show();
                         break;
                     }
                 }
@@ -170,12 +175,12 @@ public class MainApp extends Application {
         stage.setScene(scene);
         SimulationEngine simulationEngine = new SimulationEngine();
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
-        simulationEngine.addUpdateListener(economyUpdater);
         simulationEngine.addUpdateListener(deltaSeconds -> {
             if (!simulationRunning) {
                 return;
             }
-            shuttleUpdater.accept(deltaSeconds);
+            economyUpdater.accept(deltaSeconds);
+            movementUpdater.accept(deltaSeconds);
             mapView.syncVehiclesFromGarages();
         });
         simulationEngine.start();

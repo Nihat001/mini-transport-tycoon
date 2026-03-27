@@ -159,6 +159,9 @@ public class MapView extends Pane {
                         road.setOpacity(0.95);
                         road.setStroke(Color.BLACK);
                         road.setStrokeWidth(0.25);
+                        road.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+                            if (tileClickHandler != null) tileClickHandler.accept(tileX, tileY);
+                        });
                         getChildren().add(road);
                     }
                 }
@@ -168,9 +171,11 @@ public class MapView extends Pane {
         // Draw garage overlay markers on top of tiles
         if (garages != null) {
             for (Garage garage : garages) {
+                int gx = garage.getX();
+                int gy = garage.getY();
                 Rectangle marker = new Rectangle(
-                        garage.getX() * TILE_SIZE + TILE_SIZE * 0.1,
-                        garage.getY() * TILE_SIZE + TILE_SIZE * 0.1,
+                        gx * TILE_SIZE + TILE_SIZE * 0.1,
+                        gy * TILE_SIZE + TILE_SIZE * 0.1,
                         TILE_SIZE * 0.8,
                         TILE_SIZE * 0.8
                 );
@@ -178,6 +183,9 @@ public class MapView extends Pane {
                 marker.setStroke(Color.BLACK);
                 marker.setStrokeWidth(1);
                 marker.setOpacity(0.8);
+                marker.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+                    if (tileClickHandler != null) tileClickHandler.accept(gx, gy);
+                });
                 getChildren().add(marker);
             }
         }
@@ -185,8 +193,10 @@ public class MapView extends Pane {
         // Draw vehicles on top of everything
         if (vehicles != null) {
             for (Vehicle vehicle : vehicles) {
-                double centerX = (vehicle.getPositionX() + 0.5) * TILE_SIZE;
-                double centerY = (vehicle.getPositionY() + 0.5) * TILE_SIZE;
+                // positionX/Y are already in tile-centre units (e.g. 3.5 for tile 3)
+                // so multiply directly — do NOT add another 0.5
+                double centerX = vehicle.getPositionX() * TILE_SIZE;
+                double centerY = vehicle.getPositionY() * TILE_SIZE;
                 double size = TILE_SIZE * 0.55;
                 Rectangle vehicleShape = new Rectangle(
                         centerX - (size / 2.0),
