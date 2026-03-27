@@ -1,6 +1,7 @@
 package com.transporttycoon.model.map;
 
 import com.transporttycoon.model.Garage;
+import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.tile.Tile;
 
 import java.util.Collections;
@@ -19,6 +20,7 @@ public class GameMap {
     private final Tile[][] tiles;
     private final boolean[][] roads;
     private final List<Garage> garages = new CopyOnWriteArrayList<>();
+    private final List<Route> routes = new CopyOnWriteArrayList<>();
 
     /**
      * Creates a new empty map with the given dimensions.
@@ -187,6 +189,28 @@ public class GameMap {
             throw new IllegalArgumentException("Cannot build road at coordinates: " + x + ", " + y);
         }
         roads[y][x] = true;
+    }
+
+    /**
+     * Returns an unmodifiable list of routes registered on this map.
+     *
+     * @return list of routes
+     */
+    public List<Route> getRoutes() {
+        return Collections.unmodifiableList(routes);
+    }
+
+    /**
+     * Registers a route on this map.
+     *
+     * @param route the route to add
+     * @throws IllegalArgumentException if route is null
+     */
+    public void addRoute(Route route) {
+        if (route == null) {
+            throw new IllegalArgumentException("Route cannot be null");
+        }
+        routes.add(route);
     }
 
     private void validateCoordinates(int x, int y) {

@@ -130,6 +130,15 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             vehicle.setStatus(VehicleStatus.MOVING);
         }
 
+        // Linear route: once the vehicle has arrived at the final stop and has no
+        // further path, it stays IDLE permanently at the destination.
+        if (!route.isCircular()
+                && vehicle.getVehicleStopIndex() >= route.getStops().size() - 1
+                && !vehicle.hasActivePath()) {
+            vehicle.setStatus(VehicleStatus.IDLE);
+            return;
+        }
+
         // If the vehicle has no active path, compute the next one
         if (!vehicle.hasActivePath()) {
             boolean pathReady = computeNextPath(vehicle, route);
@@ -230,12 +239,12 @@ public class VehicleMovementUpdater implements DoubleConsumer {
     /**
      * Called when the vehicle finishes the path segment to its current target
      * stop.  Applies dwell time and decides the next stop based on the route
-     * type and the vehicle's current direction.
+     * type.
      *
      * <ul>
      *   <li><b>Circular routes</b> — always advance forward, wrapping at the end.</li>
-     *   <li><b>Linear routes</b> — vehicles travel forward to the last stop, then
-     *       reverse direction and travel back to the first stop (ping-pong).</li>
+     *   <li><b>Linear routes</b> — vehicles travel forward stop-by-stop and stop
+     *       permanently (IDLE) when the final destination is reached.</li>
      * </ul>
      */
     private void onReachedStop(Vehicle vehicle, Route route) {
@@ -250,32 +259,17 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             // Circular: always move forward, wrap around
             int nextIndex = (currentIndex + 1) % stops.size();
             vehicle.setVehicleStopIndex(nextIndex);
+            computeNextPath(vehicle, route);
         } else {
-            // Linear: ping-pong — reverse direction at the endpoints
-            int direction = vehicle.getRouteDirection();
-            int nextIndex = currentIndex + direction;
-
-            if (nextIndex < 0) {
-                // Hit the start — flip to forward and go to index 1
-                vehicle.setRouteDirection(1);
-                nextIndex = 1;
-            } else if (nextIndex >= stops.size()) {
-                // Hit the end — flip to backward and go to the second-to-last stop
-                vehicle.setRouteDirection(-1);
-                nextIndex = stops.size() - 2;
+            // Linear one-way: advance until the final stop, then stay IDLE.
+            if (currentIndex >= stops.size() - 1) {
+                // Already at the final destination — do not advance and do not
+                // compute a next path.  updateVehicle will set IDLE after dwell.
+                return;
             }
-
-            // Guard against degenerate routes (only 2 stops — nextIndex might be
-            // out of bounds after the edge flip above if stops.size() == 2)
-            if (nextIndex < 0) {
-                nextIndex = 0;
-            }
-
-            vehicle.setVehicleStopIndex(nextIndex);
+            vehicle.setVehicleStopIndex(currentIndex + 1);
+            computeNextPath(vehicle, route);
         }
-
-        // Pre-compute the path for the next segment (vehicle won't move until dwell is done)
-        computeNextPath(vehicle, route);
     }
 
     /**

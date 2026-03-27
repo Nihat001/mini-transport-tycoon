@@ -250,8 +250,7 @@ class VehicleMovementTest {
 
     @Test
     void vehicleLinearRoutePingPongsNeverIdle() {
-        // Two-stop linear route.  With ping-pong semantics, the vehicle bounces
-        // between the two stops indefinitely and never becomes IDLE.
+        // Two-stop linear route. Vehicle travels from s0 to s1 and stops there (IDLE).
         Truck truck = new Truck("t1", 0.5, 0.5);
         Route route = new Route("r1", "Short route", false);
         route.addStop(new Stop("s0", "Origin", 0.0, 0.0, StopType.NEUTRAL));
@@ -259,15 +258,15 @@ class VehicleMovementTest {
         truck.setAssignedRoute(route);
         vehicles.add(truck);
 
-        // Zero dwell so the vehicle doesn't linger; purely tests ping-pong
         VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
 
+        // 30 seconds is far more than needed to travel 2 tiles at speed 1.5
         for (int i = 0; i < 300; i++) {
             updater.accept(0.1);
         }
 
-        assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
-                "Linear ping-pong vehicle should never become IDLE");
+        assertEquals(VehicleStatus.IDLE, truck.getStatus(),
+                "Linear one-way vehicle must be IDLE after reaching its destination");
     }
 
     @Test
@@ -478,33 +477,29 @@ class VehicleMovementTest {
     @Test
     void linearRoutePingPongReverseAtEnd() {
         // 3-stop linear route: s0=(0,0), s1=(2,0), s2=(4,0)
-        // Vehicle should go 0→1→2 then reverse 2→1→0 and keep going.
+        // Vehicle travels forward 0→1→2 and stops permanently at s2 (IDLE).
         Truck truck = new Truck("t1", 0.5, 0.5);
-        Route route = new Route("r1", "PingPong", false);
+        Route route = new Route("r1", "OneWay", false);
         route.addStop(new Stop("s0", "A", 0.0, 0.0, StopType.NEUTRAL));
         route.addStop(new Stop("s1", "B", 2.0, 0.0, StopType.NEUTRAL));
         route.addStop(new Stop("s2", "C", 4.0, 0.0, StopType.NEUTRAL));
         truck.setAssignedRoute(route);
         vehicles.add(truck);
 
-        // Zero dwell so we can observe direction changes without waiting
         VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
 
-        // Run enough ticks to get to the far end and somewhere on the way back
+        // 50 seconds is far more than needed to travel 4 tiles at speed 1.5
         for (int i = 0; i < 500; i++) {
             updater.accept(0.1);
         }
 
-        // Vehicle should have reversed at least once — direction should be -1
-        // OR it could be +1 if it bounced an even number of times; the key invariant
-        // is that it is NEVER IDLE for a linear route with more than 2 stops.
-        assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
-                "Bidirectional vehicle should never become idle");
+        assertEquals(VehicleStatus.IDLE, truck.getStatus(),
+                "Linear one-way vehicle must be IDLE at the final stop");
     }
 
     @Test
     void linearRouteVehicleNeverBecomesIdleWithPingPong() {
-        // Two-stop linear route: vehicle just bounces between two stops forever
+        // Two-stop linear route: vehicle travels to destination and becomes IDLE there.
         Truck truck = new Truck("t1", 0.5, 0.5);
         Route route = new Route("r1", "TwoStop", false);
         route.addStop(new Stop("s0", "Left",  0.0, 0.0, StopType.NEUTRAL));
@@ -514,12 +509,13 @@ class VehicleMovementTest {
 
         VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
 
+        // 40 seconds is far more than needed to travel 4 tiles at speed 1.5
         for (int i = 0; i < 400; i++) {
             updater.accept(0.1);
         }
 
-        assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
-                "Two-stop ping-pong vehicle should never become idle");
+        assertEquals(VehicleStatus.IDLE, truck.getStatus(),
+                "Linear one-way vehicle must be IDLE after reaching its destination");
     }
 
     // =========================================================================
