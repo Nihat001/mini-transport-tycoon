@@ -8,6 +8,7 @@ import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
 import com.transporttycoon.engine.VehicleMovementUpdater;
+import com.transporttycoon.service.ConstructionCostManager;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.ObjectInfoPanel;
@@ -58,6 +59,7 @@ public class MainApp extends Application {
         titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
 
         com.transporttycoon.model.player.Player player = new com.transporttycoon.model.player.Player(100000);
+        ConstructionCostManager constructionCostManager = new ConstructionCostManager();
         Label moneyLabel = new Label("Money: $" + player.getMoney());
         Runnable refreshMoneyLabel = () -> Platform.runLater(() ->
             moneyLabel.setText("Money: $" + (long) Math.floor(player.getMoney())));
@@ -139,9 +141,11 @@ public class MainApp extends Application {
         selectButton.setStyle("-fx-background-color: lightblue;"); // selected by default
 
         Button roadButton = new Button("Build Road");
+        roadButton.setText("Build Road ($" + (long) constructionCostManager.getRoadConstructionCost() + ")");
         roadButton.setOnAction(e -> selectTool(BuildTool.ROAD, roadButton));
 
         Button garageButton = new Button("Build Garage");
+        garageButton.setText("Build Garage ($" + (long) constructionCostManager.getGarageConstructionCost() + ")");
         garageButton.setOnAction(e -> selectTool(BuildTool.GARAGE, garageButton));
 
         VBox toolBar = new VBox(10, selectButton, roadButton, garageButton);
@@ -184,28 +188,46 @@ public class MainApp extends Application {
             }
 
             if (currentTool == BuildTool.ROAD) {
-                if (gameMap.canBuildRoad(x, y)) {
-                    gameMap.buildRoad(x, y);
-                    mapView.refresh();
-                    infoPanel.setError("");
-                    infoPanel.setStatus("Built road at " + x + "," + y);
-                } else {
+                if (!gameMap.canBuildRoad(x, y)) {
                     infoPanel.setError("Cannot build road at " + x + "," + y);
+                    return;
                 }
+
+                if (!constructionCostManager.chargeRoadConstruction(player)) {
+                    infoPanel.setError("Not enough money to build road. Cost: $"
+                            + (long) constructionCostManager.getRoadConstructionCost());
+                    return;
+                }
+
+                gameMap.buildRoad(x, y);
+                mapView.refresh();
+                refreshMoneyLabel.run();
+                infoPanel.setError("");
+                infoPanel.setStatus("Built road at " + x + "," + y
+                        + " (-$" + (long) constructionCostManager.getRoadConstructionCost() + ")");
                 return;
             }
 
             if (currentTool == BuildTool.GARAGE) {
-                if (gameMap.canPlaceGarage(x, y)) {
-                    Garage newGarage = new Garage("Garage " + (gameMap.getGarages().size() + 1), x, y, 5);
-                    gameMap.placeGarage(newGarage);
-                    mapView.setGarages(gameMap.getGarages());
-                    mapView.syncVehiclesFromGarages();
-                    infoPanel.setError("");
-                    infoPanel.setStatus("Placed garage at " + x + "," + y);
-                } else {
+                if (!gameMap.canPlaceGarage(x, y)) {
                     infoPanel.setError("Cannot place garage at " + x + "," + y);
+                    return;
                 }
+
+                if (!constructionCostManager.chargeGarageConstruction(player)) {
+                    infoPanel.setError("Not enough money to place garage. Cost: $"
+                            + (long) constructionCostManager.getGarageConstructionCost());
+                    return;
+                }
+
+                Garage newGarage = new Garage("Garage " + (gameMap.getGarages().size() + 1), x, y, 5);
+                gameMap.placeGarage(newGarage);
+                mapView.setGarages(gameMap.getGarages());
+                mapView.syncVehiclesFromGarages();
+                refreshMoneyLabel.run();
+                infoPanel.setError("");
+                infoPanel.setStatus("Placed garage at " + x + "," + y
+                        + " (-$" + (long) constructionCostManager.getGarageConstructionCost() + ")");
             }
         });
 
