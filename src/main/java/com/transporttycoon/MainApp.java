@@ -6,6 +6,7 @@ import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.SimulationEngine;
+import com.transporttycoon.engine.SimulationSpeedController;
 import com.transporttycoon.engine.VehicleMovementUpdater;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.MapView;
@@ -16,6 +17,8 @@ import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -75,19 +78,60 @@ public class MainApp extends Application {
                         .flatMap(g -> g.getStoredVehicles().stream())
                         .collect(java.util.stream.Collectors.toList()),
                 gameMap);
+        SimulationSpeedController speedController = new SimulationSpeedController();
 
         Button simulationButton = new Button("Start Simulation");
-        Label simulationLabel = new Label("Simulation: Paused");
+        Label simulationLabel = new Label("Simulation: Paused @ 1x");
+        ToggleGroup speedGroup = new ToggleGroup();
+        ToggleButton speed1xButton = new ToggleButton("1x");
+        ToggleButton speed2xButton = new ToggleButton("2x");
+        ToggleButton speed4xButton = new ToggleButton("4x");
+        speed1xButton.setToggleGroup(speedGroup);
+        speed2xButton.setToggleGroup(speedGroup);
+        speed4xButton.setToggleGroup(speedGroup);
+        speed1xButton.setSelected(true);
+        HBox speedButtons = new HBox(4, speed1xButton, speed2xButton, speed4xButton);
+
+        Runnable refreshSimulationLabel = () -> simulationLabel.setText(
+            "Simulation: " + (simulationRunning ? "Running" : "Paused")
+                + " @ " + speedController.getSpeedMultiplier() + "x");
+
+        Runnable refreshSpeedButtonStyles = () -> {
+            speed1xButton.setStyle(speed1xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
+            speed2xButton.setStyle(speed2xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
+            speed4xButton.setStyle(speed4xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
+        };
+
         simulationButton.setOnAction(e -> {
             simulationRunning = !simulationRunning;
             simulationButton.setText(simulationRunning ? "Pause Simulation" : "Start Simulation");
-            simulationLabel.setText(simulationRunning ? "Simulation: Running" : "Simulation: Paused");
+            refreshSimulationLabel.run();
         });
+
+        speed1xButton.setOnAction(e -> {
+            int multiplier = 1;
+            speedController.setSpeedMultiplier(multiplier);
+            refreshSpeedButtonStyles.run();
+            refreshSimulationLabel.run();
+        });
+        speed2xButton.setOnAction(e -> {
+            int multiplier = 2;
+            speedController.setSpeedMultiplier(multiplier);
+            refreshSpeedButtonStyles.run();
+            refreshSimulationLabel.run();
+        });
+        speed4xButton.setOnAction(e -> {
+            int multiplier = 4;
+            speedController.setSpeedMultiplier(multiplier);
+            refreshSpeedButtonStyles.run();
+            refreshSimulationLabel.run();
+        });
+        refreshSpeedButtonStyles.run();
 
         Label hint = new Label("Click a garage on the map (Select Tool) to open it.");
         hint.setStyle("-fx-font-style: italic; -fx-text-fill: #555;");
 
-        HBox topBar = new HBox(20, titleLabel, moneyLabel, simulationButton, simulationLabel, hint);
+        HBox topBar = new HBox(20, titleLabel, moneyLabel, simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
         topBar.setPadding(new Insets(10));
 
         Button selectButton = new Button("Select Tool");
@@ -179,8 +223,9 @@ public class MainApp extends Application {
             if (!simulationRunning) {
                 return;
             }
-            economyUpdater.accept(deltaSeconds);
-            movementUpdater.accept(deltaSeconds);
+            double scaledDeltaSeconds = speedController.scaleDelta(deltaSeconds);
+            economyUpdater.accept(scaledDeltaSeconds);
+            movementUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
         });
         simulationEngine.start();
