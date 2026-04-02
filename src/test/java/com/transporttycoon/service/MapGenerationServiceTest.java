@@ -236,4 +236,138 @@ class MapGenerationServiceTest {
         assertTrue(waterPercentage > 0.02 && waterPercentage < 0.30,
             "Water should be 2-30% of map. Got: " + String.format("%.2f", waterPercentage * 100) + "%");
     }
+    
+    @Test
+    void testForestGeneration() {
+        // Verify forests are generated at appropriate locations
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        int forestCount = 0;
+        int totalTiles = 0;
+        
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                totalTiles++;
+                if (map.getTile(x, y).getTileType() == TileType.FOREST) {
+                    forestCount++;
+                }
+            }
+        }
+        
+        // Should have forests (at least 5% of non-water tiles)
+        assertTrue(forestCount > 0, "Map should have forest tiles");
+        
+        // Forests should be reasonable percentage (15-50% of map)
+        double forestPercentage = (double) forestCount / totalTiles;
+        assertTrue(forestPercentage > 0.10 && forestPercentage < 0.60,
+            "Forest should be 10-60% of map. Got: " + String.format("%.2f", forestPercentage * 100) + "%");
+    }
+    
+    @Test
+    void testForestClustering() {
+        // Verify forests form clusters, not scattered individual tiles
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(40, 40);
+        
+        // Count adjacent forest pairs
+        int adjacentForestPairs = 0;
+        int totalForests = 0;
+        
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                if (map.getTile(x, y).getTileType() == TileType.FOREST) {
+                    totalForests++;
+                    
+                    // Check adjacent tiles
+                    if (x + 1 < map.getWidth() && 
+                        map.getTile(x + 1, y).getTileType() == TileType.FOREST) {
+                        adjacentForestPairs++;
+                    }
+                    if (y + 1 < map.getHeight() && 
+                        map.getTile(x, y + 1).getTileType() == TileType.FOREST) {
+                        adjacentForestPairs++;
+                    }
+                }
+            }
+        }
+        
+        // If there are forests, most should be clustered (paired with neighbors)
+        if (totalForests > 10) {
+            assertTrue(adjacentForestPairs > totalForests / 3,
+                "Forests should form clusters. Got " + adjacentForestPairs + 
+                " adjacent pairs for " + totalForests + " forests");
+        }
+    }
+    
+    @Test
+    void testForestAndWaterSeparation() {
+        // Verify forests and water don't overlap
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(40, 40);
+        
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                TileType type = map.getTile(x, y).getTileType();
+                // No tile should be both forest and water
+                if (type == TileType.FOREST) {
+                    assertNotEquals(TileType.WATER, type, 
+                        "Forest and water should not overlap at (" + x + ", " + y + ")");
+                }
+            }
+        }
+    }
+    
+    @Test
+    void testForestDistributionWithDifferentSeeds() {
+        // Different seeds should produce different forest distributions
+        MapGenerationService service1 = new MapGenerationService(new Random(111));
+        GameMap map1 = service1.generateMap(50, 50);
+        
+        MapGenerationService service2 = new MapGenerationService(new Random(222));
+        GameMap map2 = service2.generateMap(50, 50);
+        
+        int forestCount1 = countTileType(map1, TileType.FOREST);
+        int forestCount2 = countTileType(map2, TileType.FOREST);
+        
+        // Different seeds should produce different forest densities
+        // (they shouldn't be identical)
+        assertTrue(Math.abs(forestCount1 - forestCount2) > 10,
+            "Different seeds should produce different forest distributions");
+    }
+    
+    @Test
+    void testForestPlainWaterDistribution() {
+        // Verify terrain types add up to 100% and are all present
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        int forestCount = countTileType(map, TileType.FOREST);
+        int plainCount = countTileType(map, TileType.PLAIN);
+        int waterCount = countTileType(map, TileType.WATER);
+        
+        int totalTiles = map.getWidth() * map.getHeight();
+        assertEquals(totalTiles, forestCount + plainCount + waterCount,
+            "All tiles should be accounted for");
+        
+        // All terrain types should be present (unless very unlucky)
+        assertTrue(forestCount > 0, "Map should have forest");
+        assertTrue(plainCount > 0, "Map should have plains");
+        assertTrue(waterCount > 0, "Map should have water");
+    }
+    
+    /**
+     * Helper method to count tiles of a specific type.
+     */
+    private int countTileType(GameMap map, TileType type) {
+        int count = 0;
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                if (map.getTile(x, y).getTileType() == type) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
 }

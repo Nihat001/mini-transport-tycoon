@@ -32,6 +32,7 @@ public class MapGenerationService {
     private int mapHeight;
     private float[][] elevationMap;
     private boolean[][] isWater;
+    private boolean[][] isForest;
 
     /**
      * Creates a map generator with a random seed.
@@ -63,12 +64,16 @@ public class MapGenerationService {
         this.mapWidth = width;
         this.mapHeight = height;
         this.isWater = new boolean[height][width];
+        this.isForest = new boolean[height][width];
         
         // Generate elevation map using noise
         this.elevationMap = generateElevationMap(width, height);
         
         // Carve out lakes and rivers
         generateWaterFeatures();
+        
+        // Generate forest clusters at appropriate elevations
+        generateForests();
         
         // Create tiles based on elevation and water distribution
         GameMap map = new GameMap(width, height);
@@ -283,6 +288,97 @@ public class MapGenerationService {
     }
 
     /**
+     * Generates forest clusters in suitable locations.
+     * 
+     * <p>Forests are generated at mid-to-high elevations using clustering to create
+     * natural-looking forest regions rather than scattered individual trees. This
+     * implements M3-13: Generate forest tiles on the map with proper distribution.</p>
+     */
+    private void generateForests() {
+        // Create forest seed points at suitable elevations using a grid-based approach
+        // This ensures forests are distributed across the map
+        int gridSize = Math.max(3, Math.min(mapWidth, mapHeight) / 10);
+        
+        for (int gridY = 0; gridY < mapHeight; gridY += gridSize) {
+            for (int gridX = 0; gridX < mapWidth; gridX += gridSize) {
+                // Random variation within grid cells
+                int offsetX = gridX + random.nextInt(Math.min(gridSize, mapWidth - gridX));
+                int offsetY = gridY + random.nextInt(Math.min(gridSize, mapHeight - gridY));
+                
+                if (isValid(offsetX, offsetY) && !isWater[offsetY][offsetX]) {
+                    // Check if elevation is suitable for forests (0.45 - 0.85)
+                    if (elevationMap[offsetY][offsetX] > 0.45f && elevationMap[offsetY][offsetX] < 0.85f) {
+                        // 65% chance to start a forest cluster
+                        if (random.nextDouble() < 0.65) {
+                            expandForestCluster(offsetX, offsetY);
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Also add secondary forests at high elevations for variety
+        for (int y = 0; y < mapHeight; y++) {
+            for (int x = 0; x < mapWidth; x++) {
+                if (!isWater[y][x] && !isForest[y][x] && elevationMap[y][x] > 0.70f) {
+                    // 8% chance for high-elevation scattered forests
+                    if (random.nextDouble() < 0.08) {
+                        expandForestCluster(x, y);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Expands a forest cluster from a starting point using flood-fill with density control.
+     */
+    private void expandForestCluster(int startX, int startY) {
+        if (isForest[startY][startX] || isWater[startY][startX]) {
+            return;
+        }
+        
+        Queue<int[]> queue = new LinkedList<>();
+        boolean[][] visited = new boolean[mapHeight][mapWidth];
+        
+        queue.add(new int[]{startX, startY});
+        visited[startY][startX] = true;
+        isForest[startY][startX] = true;
+        
+        int clusterSize = 0;
+        int maxClusterSize = (mapWidth + mapHeight) / 3; // Limit cluster spread
+        
+        while (!queue.isEmpty() && clusterSize < maxClusterSize) {
+            int[] pos = queue.poll();
+            int x = pos[0];
+            int y = pos[1];
+            clusterSize++;
+            
+            // Check all 8 adjacent tiles for forest expansion
+            int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+            for (int[] dir : directions) {
+                int nx = x + dir[0];
+                int ny = y + dir[1];
+                
+                if (isValid(nx, ny) && !visited[ny][nx] && !isWater[ny][nx]) {
+                    visited[ny][nx] = true;
+                    
+                    // Expand forest into adjacent tiles with decreasing probability
+                    // High elevation: 70% chance, Mid: 50% chance, Low: 20% chance
+                    float elevation = elevationMap[ny][nx];
+                    float expandChance = elevation > 0.65f ? 0.70f : 
+                                       elevation > 0.50f ? 0.50f : 0.20f;
+                    
+                    if (random.nextDouble() < expandChance) {
+                        queue.add(new int[]{nx, ny});
+                        isForest[ny][nx] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Creates a terrain tile at the given position.
      */
     private Tile createTerrainTile(int x, int y) {
@@ -290,11 +386,12 @@ public class MapGenerationService {
             return new WaterTile(x, y);
         }
         
-        // Forest on higher elevations, plain otherwise
-        if (elevationMap[y][x] > 0.60f) {
+        // Forest if marked during forest generation
+        if (isForest[y][x]) {
             return new ForestTile(x, y);
         }
         
+        // Plain otherwise
         return new PlainTile(x, y);
     }
 
