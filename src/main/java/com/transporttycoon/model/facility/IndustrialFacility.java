@@ -25,6 +25,10 @@ public class IndustrialFacility {
     private final EnumMap<GoodsType, Integer> storedGoods;
     private final EnumMap<GoodsType, Double> productionRatePerSecond;
     private final EnumMap<GoodsType, Double> productionCarry;
+    private final EnumMap<GoodsType, Integer> consumedGoodsInventory;
+    private final EnumMap<GoodsType, Double> consumptionRatePerSecond;
+    private final EnumMap<GoodsType, Double> consumptionCarry;
+    private final EnumMap<GoodsType, Integer> totalConsumedGoods;
 
     /**
      * Creates an industrial facility with footprint and goods profile.
@@ -62,10 +66,15 @@ public class IndustrialFacility {
         this.storedGoods = new EnumMap<>(GoodsType.class);
         this.productionRatePerSecond = new EnumMap<>(GoodsType.class);
         this.productionCarry = new EnumMap<>(GoodsType.class);
+        this.consumedGoodsInventory = new EnumMap<>(GoodsType.class);
+        this.consumptionRatePerSecond = new EnumMap<>(GoodsType.class);
+        this.consumptionCarry = new EnumMap<>(GoodsType.class);
+        this.totalConsumedGoods = new EnumMap<>(GoodsType.class);
 
         validateIndustrialGoodsOnly(this.producedGoods, "Produced");
         validateIndustrialGoodsOnly(this.consumedGoods, "Consumed");
         initializeProductionRules();
+        initializeConsumptionRules();
     }
 
     private void validateIndustrialGoodsOnly(Set<GoodsType> goods, String label) {
@@ -89,6 +98,24 @@ public class IndustrialFacility {
             case COAL -> 2.0;
             case STEEL -> 1.2;
             case FOOD -> 1.6;
+            case PASSENGERS -> 0.0;
+        };
+    }
+
+    private void initializeConsumptionRules() {
+        for (GoodsType goodsType : consumedGoods) {
+            consumedGoodsInventory.put(goodsType, 0);
+            consumptionCarry.put(goodsType, 0.0);
+            consumptionRatePerSecond.put(goodsType, defaultConsumptionRate(goodsType));
+            totalConsumedGoods.put(goodsType, 0);
+        }
+    }
+
+    private double defaultConsumptionRate(GoodsType goodsType) {
+        return switch (goodsType) {
+            case COAL -> 1.5;
+            case STEEL -> 0.8;
+            case FOOD -> 1.0;
             case PASSENGERS -> 0.0;
         };
     }
@@ -127,6 +154,59 @@ public class IndustrialFacility {
 
     public Set<GoodsType> getConsumedGoods() {
         return Collections.unmodifiableSet(consumedGoods);
+    }
+
+    /**
+     * Returns configured consumption rate per second for a consumed goods type.
+     */
+    public double getConsumptionRatePerSecond(GoodsType goodsType) {
+        validateConsumedGoods(goodsType);
+        return consumptionRatePerSecond.get(goodsType);
+    }
+
+    /**
+     * Sets consumption rate per second for a consumed goods type.
+     */
+    public void setConsumptionRatePerSecond(GoodsType goodsType, double rate) {
+        validateConsumedGoods(goodsType);
+        if (rate < 0.0) {
+            throw new IllegalArgumentException("Consumption rate cannot be negative");
+        }
+        consumptionRatePerSecond.put(goodsType, rate);
+    }
+
+    /**
+     * Adds input goods for future consumption.
+     *
+     * @param goodsType consumed goods type to add
+     * @param amount amount to add
+     * @return accepted amount (may be less due to storage cap)
+     */
+    public int supplyConsumedGoods(GoodsType goodsType, int amount) {
+        validateConsumedGoods(goodsType);
+        if (amount < 0) {
+            throw new IllegalArgumentException("Amount cannot be negative");
+        }
+        int current = consumedGoodsInventory.get(goodsType);
+        int accepted = Math.min(amount, maxStoredUnitsPerGood - current);
+        consumedGoodsInventory.put(goodsType, current + accepted);
+        return accepted;
+    }
+
+    /**
+     * Returns currently stored amount for a consumed goods type.
+     */
+    public int getConsumedInventoryAmount(GoodsType goodsType) {
+        validateConsumedGoods(goodsType);
+        return consumedGoodsInventory.get(goodsType);
+    }
+
+    /**
+     * Returns cumulative amount consumed for the given goods type.
+     */
+    public int getTotalConsumedAmount(GoodsType goodsType) {
+        validateConsumedGoods(goodsType);
+        return totalConsumedGoods.get(goodsType);
     }
 
     /**
@@ -191,6 +271,51 @@ public class IndustrialFacility {
     }
 
     /**
+     * Consumes input goods according to configured rates.
+     *
+     * @param deltaSeconds elapsed simulation time in seconds
+     */
+    public void applyConsumption(double deltaSeconds) {
+        if (deltaSeconds <= 0.0 || consumedGoods.isEmpty()) {
+            return;
+        }
+
+        for (GoodsType goodsType : consumedGoods) {
+            double requested = consumptionRatePerSecond.get(goodsType) * deltaSeconds + consumptionCarry.get(goodsType);
+            int wholeUnitsRequested = (int) Math.floor(requested);
+            consumptionCarry.put(goodsType, requested - wholeUnitsRequested);
+
+            if (wholeUnitsRequested <= 0) {
+                continue;
+            }
+
+            int currentInventory = consumedGoodsInventory.get(goodsType);
+            int consumed = Math.min(currentInventory, wholeUnitsRequested);
+            if (consumed <= 0) {
+                continue;
+            }
+
+            consumedGoodsInventory.put(goodsType, currentInventory - consumed);
+            totalConsumedGoods.put(goodsType, totalConsumedGoods.get(goodsType) + consumed);
+        }
+    }
+
+    /**
+     * Applies one facility simulation tick.
+     *
+     * <p>The default order is consumption first, then production.</p>
+     *
+     * @param deltaSeconds elapsed simulation time in seconds
+     */
+    public void applyFacilityTick(double deltaSeconds) {
+        if (deltaSeconds <= 0.0) {
+            return;
+        }
+        applyConsumption(deltaSeconds);
+        applyProduction(deltaSeconds);
+    }
+
+    /**
      * Removes up to {@code amount} units of produced goods from storage.
      *
      * @return actual removed units
@@ -212,6 +337,15 @@ public class IndustrialFacility {
         }
         if (!producedGoods.contains(goodsType)) {
             throw new IllegalArgumentException("Goods type is not produced by this facility: " + goodsType);
+        }
+    }
+
+    private void validateConsumedGoods(GoodsType goodsType) {
+        if (goodsType == null) {
+            throw new IllegalArgumentException("Goods type cannot be null");
+        }
+        if (!consumedGoods.contains(goodsType)) {
+            throw new IllegalArgumentException("Goods type is not consumed by this facility: " + goodsType);
         }
     }
 

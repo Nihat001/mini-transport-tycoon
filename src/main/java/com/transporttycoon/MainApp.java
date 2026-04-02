@@ -339,9 +339,12 @@ public class MainApp extends Application {
                     return;
                 }
 
-                if (!constructionCostManager.chargeRoadConstruction(player)) {
+                double terrainCostModifier = gameMap.getTile(x, y).getConstructionCostModifier();
+                double actualRoadCost = constructionCostManager.calculateRoadConstructionCost(terrainCostModifier);
+
+                if (!constructionCostManager.chargeRoadConstruction(player, terrainCostModifier)) {
                     infoPanel.setError("Not enough money to build road. Cost: $"
-                            + (long) constructionCostManager.getRoadConstructionCost());
+                            + (long) Math.ceil(actualRoadCost));
                     return;
                 }
 
@@ -350,7 +353,7 @@ public class MainApp extends Application {
                 refreshMoneyLabel.run();
                 infoPanel.setError("");
                 infoPanel.setStatus("Built road at " + x + "," + y
-                        + " (-$" + (long) constructionCostManager.getRoadConstructionCost() + ")");
+                        + " (-$" + (long) Math.ceil(actualRoadCost) + ")");
                 return;
             }
 
@@ -360,9 +363,12 @@ public class MainApp extends Application {
                     return;
                 }
 
-                if (!constructionCostManager.chargeGarageConstruction(player)) {
+                double terrainCostModifier = gameMap.getTile(x, y).getConstructionCostModifier();
+                double actualGarageCost = constructionCostManager.calculateGarageConstructionCost(terrainCostModifier);
+
+                if (!constructionCostManager.chargeGarageConstruction(player, terrainCostModifier)) {
                     infoPanel.setError("Not enough money to place garage. Cost: $"
-                            + (long) constructionCostManager.getGarageConstructionCost());
+                            + (long) Math.ceil(actualGarageCost));
                     return;
                 }
 
@@ -373,7 +379,7 @@ public class MainApp extends Application {
                 refreshMoneyLabel.run();
                 infoPanel.setError("");
                 infoPanel.setStatus("Placed garage at " + x + "," + y
-                        + " (-$" + (long) constructionCostManager.getGarageConstructionCost() + ")");
+                    + " (-$" + (long) Math.ceil(actualGarageCost) + ")");
             }
         });
 

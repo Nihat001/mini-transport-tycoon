@@ -33,6 +33,26 @@ class ConstructionCostManagerTest {
     }
 
     @Test
+    void chargeRoadConstructionShouldApplyTerrainModifier() {
+        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0);
+        Player player = new Player(500.0);
+
+        boolean success = manager.chargeRoadConstruction(player, 1.5);
+
+        assertTrue(success);
+        assertEquals(320.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void canAffordGarageShouldConsiderTerrainModifier() {
+        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0);
+        Player player = new Player(1000.0);
+
+        assertFalse(manager.canAffordGarage(player, 1.5));
+        assertTrue(manager.canAffordGarage(player, 1.0));
+    }
+
+    @Test
     void costsShouldBeConfigurableViaSetters() {
         ConstructionCostManager manager = new ConstructionCostManager();
         manager.setRoadConstructionCost(75.0);
@@ -48,5 +68,7 @@ class ConstructionCostManagerTest {
 
         assertThrows(IllegalArgumentException.class, () -> manager.setRoadConstructionCost(-1.0));
         assertThrows(IllegalArgumentException.class, () -> manager.setGarageConstructionCost(-1.0));
+        assertThrows(IllegalArgumentException.class, () -> manager.calculateRoadConstructionCost(0.0));
+        assertThrows(IllegalArgumentException.class, () -> manager.calculateGarageConstructionCost(-1.0));
     }
 }
