@@ -2,6 +2,7 @@ package com.transporttycoon.model.map;
 
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.facility.City;
+import com.transporttycoon.model.facility.IndustrialFacility;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.tile.Tile;
 
@@ -23,6 +24,7 @@ public class GameMap {
     private final List<Garage> garages = new CopyOnWriteArrayList<>();
     private final List<Route> routes = new CopyOnWriteArrayList<>();
     private final List<City> cities = new CopyOnWriteArrayList<>();
+    private final List<IndustrialFacility> facilities = new CopyOnWriteArrayList<>();
 
     /**
      * Creates a new empty map with the given dimensions.
@@ -235,6 +237,25 @@ public class GameMap {
             throw new IllegalArgumentException("City cannot be null");
         }
         cities.add(city);
+    }
+
+    /**
+     * Returns an unmodifiable list of industrial facilities on this map.
+     */
+    public List<IndustrialFacility> getFacilities() {
+        return Collections.unmodifiableList(facilities);
+    }
+
+    /**
+     * Adds an industrial facility to this map.
+     *
+     * @param facility facility to add
+     */
+    public void addFacility(IndustrialFacility facility) {
+        if (facility == null) {
+            throw new IllegalArgumentException("Facility cannot be null");
+        }
+        facilities.add(facility);
     }
 
     private void validateCoordinates(int x, int y) {
