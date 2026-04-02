@@ -2,29 +2,50 @@ package com.transporttycoon;
 
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.model.player.Player;
+import com.transporttycoon.model.tile.BridgeTile;
+import com.transporttycoon.model.tile.ForestTile;
 import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
+import com.transporttycoon.model.tile.TileType;
+import com.transporttycoon.model.tile.WaterTile;
+import com.transporttycoon.model.vehicle.Bus;
+import com.transporttycoon.model.vehicle.Truck;
+import com.transporttycoon.model.vehicle.Vehicle;
+import com.transporttycoon.model.vehicle.VehicleStatus;
+import com.transporttycoon.model.vehicle.VehicleType;
 import com.transporttycoon.engine.EconomyUpdater;
-import com.transporttycoon.engine.MapGenerator;
 import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
 import com.transporttycoon.engine.VehicleMovementUpdater;
 import com.transporttycoon.service.ConstructionCostManager;
+import com.transporttycoon.service.MapGenerationService;
 import com.transporttycoon.ui.GaragePane;
+import com.transporttycoon.ui.MainMenuView;
 import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.ObjectInfoPanel;
 import javafx.application.Platform;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Main JavaFX application class for the Transport Tycoon project.
@@ -43,9 +64,44 @@ public class MainApp extends Application {
         SELECT, ROAD, GARAGE
     }
 
+    /**
+     * Preset grid sizes for starting a new game.
+     */
+    private enum MapSizePreset {
+        SMALL("Small (20 x 15)", 20, 15),
+        MEDIUM("Medium (30 x 20)", 30, 20),
+        LARGE("Large (40 x 28)", 40, 28);
+
+        private final String label;
+        private final int width;
+        private final int height;
+
+        MapSizePreset(String label, int width, int height) {
+            this.label = label;
+            this.width = width;
+            this.height = height;
+        }
+
+        public int getWidth() {
+            return width;
+        }
+
+        public int getHeight() {
+            return height;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
     private BuildTool currentTool = BuildTool.SELECT;
     private boolean simulationRunning = false;
     private ObjectInfoPanel infoPanel;
+    private SimulationEngine activeSimulationEngine;
+    private final MapGenerationService mapGenerationService = new MapGenerationService();
+    private final Map<String, SavedGameState> namedSaves = new HashMap<>();
 
     /**
      * JavaFX application entry point.
@@ -54,30 +110,88 @@ public class MainApp extends Application {
      */
     @Override
     public void start(Stage stage) {
+        stage.setTitle("Mini Transport Tycoon");
+        stage.setOnCloseRequest(event -> stopActiveSimulationEngine());
+
+        showMainMenu(stage);
+        stage.show();
+    }
+
+    private void showMainMenu(Stage stage) {
+        MainMenuView mainMenuView = new MainMenuView(
+                () -> {
+                    Optional<MapSizePreset> sizePreset = promptMapSize(stage);
+                    if (sizePreset.isEmpty()) {
+                        return;
+                    }
+
+                    Scene gameScene = createGameScene(
+                            stage,
+                            null,
+                            sizePreset.get().getWidth(),
+                            sizePreset.get().getHeight());
+                    stage.setScene(gameScene);
+                    stage.setTitle("Mini Transport Tycoon - Game");
+                },
+                () -> {
+                    Optional<String> saveName = promptSaveName(stage, "Load Game", "Enter save name to load:");
+                    if (saveName.isEmpty()) {
+                        return;
+                    }
+
+                    SavedGameState state = namedSaves.get(saveName.get());
+                    if (state == null) {
+                        showAlert(stage, Alert.AlertType.WARNING, "Load Game", "Save not found",
+                                "No save exists with name: " + saveName.get());
+                        return;
+                    }
+
+                    Scene gameScene = createGameScene(stage, state, state.width(), state.height());
+                    stage.setScene(gameScene);
+                    stage.setTitle("Mini Transport Tycoon - Game");
+                },
+                stage::close
+        );
+
+        stage.setScene(new Scene(mainMenuView, 1000, 700));
+    }
+
+    private Scene createGameScene(Stage stage, SavedGameState initialState, int mapWidth, int mapHeight) {
+        stopActiveSimulationEngine();
+        currentTool = BuildTool.SELECT;
+        simulationRunning = false;
+
         BorderPane root = new BorderPane();
 
         Label titleLabel = new Label("Mini Transport Tycoon");
         titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
 
-        com.transporttycoon.model.player.Player player = new com.transporttycoon.model.player.Player(100000);
+        Player player = new Player(initialState != null ? initialState.playerMoney() : 100000);
         ConstructionCostManager constructionCostManager = new ConstructionCostManager();
         Label moneyLabel = new Label("Money: $" + player.getMoney());
         Runnable refreshMoneyLabel = () -> Platform.runLater(() ->
             moneyLabel.setText("Money: $" + (long) Math.floor(player.getMoney())));
 
-        // Generate the game map using procedural terrain generation
-        MapGenerator mapGenerator = new MapGenerator(System.currentTimeMillis());
-        GameMap gameMap = mapGenerator.generateMap(20, 15);
+        GameMap gameMap = initialState != null
+                ? restoreGameMap(initialState)
+            : mapGenerationService.generateMap(mapWidth, mapHeight);
+
         MapView mapView = new MapView();
         mapView.setGameMap(gameMap);
+        mapView.setGarages(gameMap.getGarages());
+        mapView.syncVehiclesFromGarages();
 
         // Collect all vehicles from all garages for the movement updater
         VehicleMovementUpdater movementUpdater = new VehicleMovementUpdater(
                 () -> gameMap.getGarages().stream()
                         .flatMap(g -> g.getStoredVehicles().stream())
-                        .collect(java.util.stream.Collectors.toList()),
+                        .collect(Collectors.toList()),
                 gameMap);
         SimulationSpeedController speedController = new SimulationSpeedController();
+
+        Button saveGameButton = new Button("Save");
+        Button loadGameButton = new Button("Load");
+        Button exitGameButton = new Button("Exit");
 
         Button simulationButton = new Button("Start Simulation");
         Label simulationLabel = new Label("Simulation: Paused @ 1x");
@@ -100,6 +214,40 @@ public class MainApp extends Application {
             speed2xButton.setStyle(speed2xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
             speed4xButton.setStyle(speed4xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
         };
+
+        saveGameButton.setOnAction(e -> {
+            Optional<String> saveName = promptSaveName(stage, "Save Game", "Enter save name:");
+            if (saveName.isEmpty()) {
+                return;
+            }
+
+            namedSaves.put(saveName.get(), captureGameState(gameMap, player));
+            infoPanel.setError("");
+            infoPanel.setStatus("Saved game: " + saveName.get());
+        });
+
+        loadGameButton.setOnAction(e -> {
+            Optional<String> saveName = promptSaveName(stage, "Load Game", "Enter save name to load:");
+            if (saveName.isEmpty()) {
+                return;
+            }
+
+            SavedGameState state = namedSaves.get(saveName.get());
+            if (state == null) {
+                infoPanel.setError("No save exists with name: " + saveName.get());
+                return;
+            }
+
+            Scene loadedScene = createGameScene(stage, state, state.width(), state.height());
+            stage.setScene(loadedScene);
+            stage.setTitle("Mini Transport Tycoon - Game");
+        });
+
+        exitGameButton.setOnAction(e -> {
+            stopActiveSimulationEngine();
+            showMainMenu(stage);
+            stage.setTitle("Mini Transport Tycoon");
+        });
 
         simulationButton.setOnAction(e -> {
             simulationRunning = !simulationRunning;
@@ -130,7 +278,8 @@ public class MainApp extends Application {
         Label hint = new Label("Click a garage on the map (Select Tool) to open it.");
         hint.setStyle("-fx-font-style: italic; -fx-text-fill: #555;");
 
-        HBox topBar = new HBox(20, titleLabel, moneyLabel, simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
+        HBox topBar = new HBox(14, titleLabel, moneyLabel, saveGameButton, loadGameButton, exitGameButton,
+            simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
         topBar.setPadding(new Insets(10));
 
         Button selectButton = new Button("Select Tool");
@@ -233,9 +382,6 @@ public class MainApp extends Application {
         root.setCenter(mapView);
         root.setRight(infoPanel);
 
-        Scene scene = new Scene(root, 1200, 700);
-        stage.setTitle("Mini Transport Tycoon");
-        stage.setScene(scene);
         SimulationEngine simulationEngine = new SimulationEngine();
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
         simulationEngine.addUpdateListener(deltaSeconds -> {
@@ -247,9 +393,164 @@ public class MainApp extends Application {
             movementUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
         });
+        activeSimulationEngine = simulationEngine;
         simulationEngine.start();
-        stage.setOnCloseRequest(event -> simulationEngine.stop());
-        stage.show();
+
+        return new Scene(root, 1200, 700);
+    }
+
+    private Optional<String> promptSaveName(Stage stage, String title, String headerText) {
+        TextInputDialog dialog = new TextInputDialog();
+        dialog.initOwner(stage);
+        dialog.setTitle(title);
+        dialog.setHeaderText(headerText);
+        dialog.setContentText("Save name:");
+
+        Optional<String> result = dialog.showAndWait();
+        if (result.isEmpty()) {
+            return Optional.empty();
+        }
+
+        String saveName = result.get().trim();
+        if (saveName.isEmpty()) {
+            showAlert(stage, Alert.AlertType.WARNING, title, "Invalid save name", "Save name cannot be empty.");
+            return Optional.empty();
+        }
+        return Optional.of(saveName);
+    }
+
+    private Optional<MapSizePreset> promptMapSize(Stage stage) {
+        ChoiceDialog<MapSizePreset> dialog = new ChoiceDialog<>(MapSizePreset.MEDIUM, MapSizePreset.values());
+        dialog.initOwner(stage);
+        dialog.setTitle("New Game");
+        dialog.setHeaderText("Select map size");
+        dialog.setContentText("Map size:");
+        return dialog.showAndWait();
+    }
+
+    private void showAlert(Stage stage, Alert.AlertType alertType, String title, String header, String content) {
+        Alert alert = new Alert(alertType);
+        alert.initOwner(stage);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        alert.setContentText(content);
+        alert.showAndWait();
+    }
+
+    private SavedGameState captureGameState(GameMap gameMap, Player player) {
+        int width = gameMap.getWidth();
+        int height = gameMap.getHeight();
+
+        TileType[][] tileTypes = new TileType[height][width];
+        boolean[][] roads = new boolean[height][width];
+
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                Tile tile = gameMap.getTile(x, y);
+                tileTypes[y][x] = tile != null ? tile.getTileType() : TileType.PLAIN;
+                roads[y][x] = gameMap.hasRoad(x, y);
+            }
+        }
+
+        List<GarageState> garageStates = new ArrayList<>();
+        for (Garage garage : gameMap.getGarages()) {
+            List<VehicleState> vehicleStates = new ArrayList<>();
+            for (Vehicle vehicle : garage.getStoredVehicles()) {
+                vehicleStates.add(new VehicleState(
+                        vehicle.getId(),
+                        vehicle.getType(),
+                        vehicle.getPositionX(),
+                        vehicle.getPositionY(),
+                        vehicle.getStatus(),
+                        vehicle.getCurrentLoad()));
+            }
+
+            garageStates.add(new GarageState(
+                    garage.getName(),
+                    garage.getX(),
+                    garage.getY(),
+                    garage.getCapacity(),
+                    vehicleStates));
+        }
+
+        return new SavedGameState(width, height, tileTypes, roads, garageStates, player.getMoney());
+    }
+
+    private GameMap restoreGameMap(SavedGameState state) {
+        GameMap map = new GameMap(state.width(), state.height());
+
+        for (int y = 0; y < state.height(); y++) {
+            for (int x = 0; x < state.width(); x++) {
+                map.setTile(x, y, createTileForType(state.tileTypes()[y][x], x, y));
+            }
+        }
+
+        for (int y = 0; y < state.height(); y++) {
+            for (int x = 0; x < state.width(); x++) {
+                if (state.roads()[y][x] && map.canBuildRoad(x, y)) {
+                    map.buildRoad(x, y);
+                }
+            }
+        }
+
+        for (GarageState garageState : state.garages()) {
+            if (!map.canPlaceGarage(garageState.x(), garageState.y())) {
+                continue;
+            }
+
+            Garage garage = new Garage(
+                    garageState.name(),
+                    garageState.x(),
+                    garageState.y(),
+                    garageState.capacity());
+
+            for (VehicleState vehicleState : garageState.vehicles()) {
+                if (!garage.canAcceptVehicle()) {
+                    break;
+                }
+                garage.addVehicle(createVehicleFromState(vehicleState));
+            }
+
+            map.placeGarage(garage);
+        }
+
+        return map;
+    }
+
+    private Tile createTileForType(TileType tileType, int x, int y) {
+        if (tileType == null) {
+            return new PlainTile(x, y);
+        }
+
+        return switch (tileType) {
+            case PLAIN -> new PlainTile(x, y);
+            case FOREST -> new ForestTile(x, y);
+            case WATER -> new WaterTile(x, y);
+            case BRIDGE -> new BridgeTile(x, y);
+        };
+    }
+
+    private Vehicle createVehicleFromState(VehicleState vehicleState) {
+        Vehicle vehicle;
+        if (vehicleState.type() == VehicleType.BUS) {
+            vehicle = new Bus(vehicleState.id(), vehicleState.positionX(), vehicleState.positionY());
+        } else {
+            vehicle = new Truck(vehicleState.id(), vehicleState.positionX(), vehicleState.positionY());
+        }
+
+        vehicle.setPosition(vehicleState.positionX(), vehicleState.positionY());
+        vehicle.setStatus(vehicleState.status() != null ? vehicleState.status() : VehicleStatus.IDLE);
+
+        int clampedLoad = Math.max(0, Math.min(vehicle.getCapacity(), vehicleState.currentLoad()));
+        vehicle.setCurrentLoad(clampedLoad);
+        return vehicle;
+    }
+
+    private void stopActiveSimulationEngine() {
+        if (activeSimulationEngine != null) {
+            activeSimulationEngine.stop();
+            activeSimulationEngine = null;
+        }
     }
 
     /**
@@ -282,4 +583,33 @@ public class MainApp extends Application {
     public static void main(String[] args) {
         launch();
     }
+
+        private record SavedGameState(
+            int width,
+            int height,
+            TileType[][] tileTypes,
+            boolean[][] roads,
+            List<GarageState> garages,
+            double playerMoney
+        ) {
+        }
+
+        private record GarageState(
+            String name,
+            int x,
+            int y,
+            int capacity,
+            List<VehicleState> vehicles
+        ) {
+        }
+
+        private record VehicleState(
+            String id,
+            VehicleType type,
+            double positionX,
+            double positionY,
+            VehicleStatus status,
+            int currentLoad
+        ) {
+        }
 }
