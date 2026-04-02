@@ -9,7 +9,7 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Unit tests for MapGenerationService with river and lake generation.
+ * Unit tests for MapGenerationService with terrain, water, forest, and city generation.
  * 
  * <p>Tests verify that:
  * <ul>
@@ -18,6 +18,9 @@ import static org.junit.jupiter.api.Assertions.*;
  *   <li>Water features include both lakes and rivers</li>
  *   <li>Water tiles are connected (not scattered islands)</li>
  *   <li>Terrain distribution is reasonable</li>
+ *   <li>Cities generate on suitable plain terrain with multi-tile footprints</li>
+ *   <li>Cities do not overlap each other</li>
+ *   <li>City placement is deterministic with same seed</li>
  * </ul>
  */
 class MapGenerationServiceTest {
@@ -354,6 +357,115 @@ class MapGenerationServiceTest {
         assertTrue(forestCount > 0, "Map should have forest");
         assertTrue(plainCount > 0, "Map should have plains");
         assertTrue(waterCount > 0, "Map should have water");
+    }
+    
+    @Test
+    void testCityGeneration() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        // Should generate at least 1 city for a 50x50 map
+        assertFalse(map.getCities().isEmpty(), "Map should have at least one city");
+        
+        // Should generate reasonable number of cities
+        assertTrue(map.getCities().size() >= 1, "Should have at least 1 city");
+        assertTrue(map.getCities().size() <= 5, "Should have at most 5 cities on 50x50 map");
+    }
+    
+    @Test
+    void testCityFootprint() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        for (var city : map.getCities()) {
+            // City should have valid dimensions
+            assertTrue(city.getWidth() >= 2, "City width should be at least 2");
+            assertTrue(city.getWidth() <= 6, "City width should be at most 6");
+            assertTrue(city.getHeight() >= 2, "City height should be at least 2");
+            assertTrue(city.getHeight() <= 6, "City height should be at most 6");
+            
+            // City should be within map bounds
+            assertTrue(city.getEndX() <= map.getWidth(), "City should be within map width");
+            assertTrue(city.getEndY() <= map.getHeight(), "City should be within map height");
+            
+            // City should occupy multiple tiles
+            int footprint = city.getWidth() * city.getHeight();
+            assertTrue(footprint >= 4, "City should occupy at least 4 tiles (2x2)");
+            assertTrue(footprint <= 36, "City should occupy at most 36 tiles (6x6)");
+        }
+    }
+    
+    @Test
+    void testCityPlacementOnPlains() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        for (var city : map.getCities()) {
+            // Verify all tiles in city are on plains (not water)
+            for (int y = city.getStartY(); y < city.getEndY(); y++) {
+                for (int x = city.getStartX(); x < city.getEndX(); x++) {
+                    TileType tileType = map.getTile(x, y).getTileType();
+                    assertNotEquals(TileType.WATER, tileType, 
+                        "City at (" + x + ", " + y + ") should not be on water");
+                    assertNotEquals(TileType.FOREST, tileType, 
+                        "City at (" + x + ", " + y + ") should not be on forest");
+                }
+            }
+        }
+    }
+    
+    @Test
+    void testCityNoOverlap() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        var cities = map.getCities();
+        for (int i = 0; i < cities.size(); i++) {
+            for (int j = i + 1; j < cities.size(); j++) {
+                assertFalse(cities.get(i).overlaps(cities.get(j)), 
+                    "Cities should not overlap with each other");
+            }
+        }
+    }
+    
+    @Test
+    void testCityDeterministicPlacement() {
+        // Generate two maps with the same seed
+        Random seed1 = new Random(42);
+        MapGenerationService service1 = new MapGenerationService(seed1);
+        GameMap map1 = service1.generateMap(50, 50);
+        
+        Random seed2 = new Random(42);
+        MapGenerationService service2 = new MapGenerationService(seed2);
+        GameMap map2 = service2.generateMap(50, 50);
+        
+        // Both maps should have the same number of cities
+        assertEquals(map1.getCities().size(), map2.getCities().size(), 
+            "Same seed should generate same number of cities");
+        
+        // City positions should be identical
+        var cities1 = map1.getCities();
+        var cities2 = map2.getCities();
+        
+        for (int i = 0; i < cities1.size(); i++) {
+            assertEquals(cities1.get(i).getStartX(), cities2.get(i).getStartX(), 
+                "City " + i + " should have same start X");
+            assertEquals(cities1.get(i).getStartY(), cities2.get(i).getStartY(), 
+                "City " + i + " should have same start Y");
+            assertEquals(cities1.get(i).getWidth(), cities2.get(i).getWidth(), 
+                "City " + i + " should have same width");
+            assertEquals(cities1.get(i).getHeight(), cities2.get(i).getHeight(), 
+                "City " + i + " should have same height");
+        }
+    }
+    
+    @Test
+    void testSmallMapCityGeneration() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(20, 20);
+        
+        // Small maps might not have cities or have fewer cities
+        assertTrue(map.getCities().size() <= 3, "Small map should have few cities");
     }
     
     /**

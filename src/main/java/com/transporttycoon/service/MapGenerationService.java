@@ -1,12 +1,15 @@
 package com.transporttycoon.service;
 
+import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.ForestTile;
 import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.tile.WaterTile;
 
+import java.util.ArrayList;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Queue;
 import java.util.Random;
 
@@ -27,12 +30,18 @@ public class MapGenerationService {
     private static final int NOISE_SCALE = 8;
     private static final int OCTAVES = 2;
     
+    // City generation constants
+    private static final int MIN_CITY_SIZE = 2;
+    private static final int MAX_CITY_SIZE = 6;
+    private static final int TARGET_CITY_COUNT = 4;
+    
     private final Random random;
     private int mapWidth;
     private int mapHeight;
     private float[][] elevationMap;
     private boolean[][] isWater;
     private boolean[][] isForest;
+    private List<City> generatedCities;
 
     /**
      * Creates a map generator with a random seed.
@@ -65,6 +74,7 @@ public class MapGenerationService {
         this.mapHeight = height;
         this.isWater = new boolean[height][width];
         this.isForest = new boolean[height][width];
+        this.generatedCities = new ArrayList<>();
         
         // Generate elevation map using noise
         this.elevationMap = generateElevationMap(width, height);
@@ -75,13 +85,22 @@ public class MapGenerationService {
         // Generate forest clusters at appropriate elevations
         generateForests();
         
-        // Create tiles based on elevation and water distribution
+        // Place cities on suitable terrain
+        generateCities();
+        
+        // Create tiles based on elevation and features
         GameMap map = new GameMap(width, height);
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 map.setTile(x, y, createTerrainTile(x, y));
             }
         }
+        
+        // Add cities to map
+        for (City city : generatedCities) {
+            map.addCity(city);
+        }
+        
         return map;
     }
 
@@ -376,6 +395,90 @@ public class MapGenerationService {
                 }
             }
         }
+    }
+
+    /**
+     * Generates cities with multi-tile footprints on plains terrain.
+     * Cities are placed on suitable plain tiles away from water and forests.
+     */
+    private void generateCities() {
+        // Skip city generation on very small maps
+        if (mapWidth < MIN_CITY_SIZE + 2 || mapHeight < MIN_CITY_SIZE + 2) {
+            return;
+        }
+        
+        int citiesPlaced = 0;
+        int targetCities = Math.max(2, Math.min(TARGET_CITY_COUNT, (mapWidth * mapHeight) / 1000));
+        
+        while (citiesPlaced < targetCities) {
+            // Attempt to place a city at a random location
+            int attempts = 0;
+            while (attempts < 10 && citiesPlaced < targetCities) {
+                int startX = random.nextInt(Math.max(1, mapWidth - MAX_CITY_SIZE + 1));
+                int startY = random.nextInt(Math.max(1, mapHeight - MAX_CITY_SIZE + 1));
+                
+                // Random city dimensions (constrained by map size)
+                int maxWidth = Math.min(MAX_CITY_SIZE, mapWidth - startX);
+                int maxHeight = Math.min(MAX_CITY_SIZE, mapHeight - startY);
+                int cityWidth = Math.max(MIN_CITY_SIZE, MIN_CITY_SIZE + random.nextInt(Math.max(1, maxWidth - MIN_CITY_SIZE + 1)));
+                int cityHeight = Math.max(MIN_CITY_SIZE, MIN_CITY_SIZE + random.nextInt(Math.max(1, maxHeight - MIN_CITY_SIZE + 1)));
+                
+                if (canPlaceCity(startX, startY, cityWidth, cityHeight)) {
+                    City city = new City(startX, startY, cityWidth, cityHeight, "City " + (citiesPlaced + 1));
+                    generatedCities.add(city);
+                    markCityArea(startX, startY, cityWidth, cityHeight);
+                    citiesPlaced++;
+                    break;
+                }
+                attempts++;
+            }
+            
+            // If we couldn't place this city after 10 attempts, stop trying
+            if (attempts >= 10) {
+                break;
+            }
+        }
+    }
+    
+    /**
+     * Checks if a city can be placed at the given location with specified dimensions.
+     * A valid location must:
+     * - Be entirely on plain terrain (not water, not forest)
+     * - Not overlap with existing cities
+     */
+    private boolean canPlaceCity(int startX, int startY, int width, int height) {
+        if (startX + width > mapWidth || startY + height > mapHeight) {
+            return false;
+        }
+        
+        // Check all tiles within the city footprint
+        for (int y = startY; y < startY + height; y++) {
+            for (int x = startX; x < startX + width; x++) {
+                // Must be plain terrain (not water, not forest, not already part of a city)
+                if (isWater[y][x] || isForest[y][x]) {
+                    return false;
+                }
+                
+                // Check if overlaps with existing cities
+                for (City existing : generatedCities) {
+                    if (existing.contains(x, y)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        
+        return true;
+    }
+    
+    /**
+     * Marks the area occupied by a city in the terrain maps.
+     * This prevents future cities from overlapping with this city.
+     */
+    private void markCityArea(int startX, int startY, int width, int height) {
+        // We don't use isCity array, instead we use the City objects themselves
+        // and check overlaps when placing new cities
+        // This allows cities to exist on the terrain without modifying the underlying tile type
     }
 
     /**
