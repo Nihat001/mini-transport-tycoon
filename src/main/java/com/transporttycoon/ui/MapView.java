@@ -1,6 +1,7 @@
 package com.transporttycoon.ui;
 
 import com.transporttycoon.model.Garage;
+import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.vehicle.Vehicle;
@@ -187,6 +188,31 @@ public class MapView extends Pane {
                     if (tileClickHandler != null) tileClickHandler.accept(gx, gy);
                 });
                 getChildren().add(marker);
+            }
+        }
+
+        // Draw city overlay markers covering their footprint
+        if (gameMap != null && gameMap.getCities() != null) {
+            for (City city : gameMap.getCities()) {
+                int cityX = city.getStartX() * TILE_SIZE;
+                int cityY = city.getStartY() * TILE_SIZE;
+                int cityWidth = city.getWidth() * TILE_SIZE;
+                int cityHeight = city.getHeight() * TILE_SIZE;
+                
+                Rectangle cityMarker = new Rectangle(cityX, cityY, cityWidth, cityHeight);
+                cityMarker.setFill(Color.ORANGE);
+                cityMarker.setStroke(Color.DARKORANGE);
+                cityMarker.setStrokeWidth(1.5);
+                cityMarker.setOpacity(0.7);
+                
+                // Add hover effect by clicking on city
+                BiConsumer<Integer, Integer> finalTileClickHandler = tileClickHandler;
+                cityMarker.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+                    if (finalTileClickHandler != null) {
+                        finalTileClickHandler.accept(city.getStartX(), city.getStartY());
+                    }
+                });
+                getChildren().add(cityMarker);
             }
         }
 
