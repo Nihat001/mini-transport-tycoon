@@ -5,6 +5,7 @@ import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.engine.EconomyUpdater;
+import com.transporttycoon.engine.MapGenerator;
 import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
 import com.transporttycoon.engine.VehicleMovementUpdater;
@@ -64,13 +65,9 @@ public class MainApp extends Application {
         Runnable refreshMoneyLabel = () -> Platform.runLater(() ->
             moneyLabel.setText("Money: $" + (long) Math.floor(player.getMoney())));
 
-        // Create a sample game map (placeholder)
-        GameMap gameMap = new GameMap(20, 15); // 20x15 tiles
-        for (int y = 0; y < gameMap.getHeight(); y++) {
-            for (int x = 0; x < gameMap.getWidth(); x++) {
-                gameMap.setTile(x, y, new PlainTile(x, y));
-            }
-        }
+        // Generate the game map using procedural terrain generation
+        MapGenerator mapGenerator = new MapGenerator(System.currentTimeMillis());
+        GameMap gameMap = mapGenerator.generateMap(20, 15);
         MapView mapView = new MapView();
         mapView.setGameMap(gameMap);
 
