@@ -6,13 +6,32 @@ import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.tile.WaterTile;
 
+import java.util.LinkedList;
+import java.util.Queue;
 import java.util.Random;
 
 /**
- * Generates a simple random terrain map for new games.
+ * Generates realistic terrain maps with procedural rivers and lakes.
+ * 
+ * <p>The generator uses a multi-stage approach:
+ * <ul>
+ *   <li>Generates base terrain (plains and forests)</li>
+ *   <li>Creates lakes as connected water regions</li>
+ *   <li>Generates rivers that flow from high to low elevation</li>
+ *   <li>Ensures water features are realistic and connected</li>
+ * </ul>
  */
 public class MapGenerationService {
+    private static final float BASE_WATER_THRESHOLD = 0.45f;
+    private static final float LAKE_EXPANSION_THRESHOLD = 0.35f;
+    private static final int NOISE_SCALE = 8;
+    private static final int OCTAVES = 2;
+    
     private final Random random;
+    private int mapWidth;
+    private int mapHeight;
+    private float[][] elevationMap;
+    private boolean[][] isWater;
 
     /**
      * Creates a map generator with a random seed.
@@ -34,13 +53,24 @@ public class MapGenerationService {
     }
 
     /**
-     * Generates a map with plain, forest, and water terrain distribution.
+     * Generates a map with terrain, lakes, and rivers.
      *
      * @param width map width in tiles
      * @param height map height in tiles
-     * @return generated game map
+     * @return generated game map with realistic water features
      */
     public GameMap generateMap(int width, int height) {
+        this.mapWidth = width;
+        this.mapHeight = height;
+        this.isWater = new boolean[height][width];
+        
+        // Generate elevation map using noise
+        this.elevationMap = generateElevationMap(width, height);
+        
+        // Carve out lakes and rivers
+        generateWaterFeatures();
+        
+        // Create tiles based on elevation and water distribution
         GameMap map = new GameMap(width, height);
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
@@ -50,14 +80,242 @@ public class MapGenerationService {
         return map;
     }
 
+    /**
+     * Generates an elevation map using multi-octave noise.
+     */
+    private float[][] generateElevationMap(int width, int height) {
+        float[][] elevation = new float[height][width];
+        float maxElevation = 0;
+        
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                float value = 0;
+                float amplitude = 1;
+                float frequency = 1;
+                float maxAmplitude = 0;
+                
+                for (int octave = 0; octave < OCTAVES; octave++) {
+                    value += amplitude * sampleNoise(
+                        (x * frequency) / NOISE_SCALE,
+                        (y * frequency) / NOISE_SCALE
+                    );
+                    maxAmplitude += amplitude;
+                    amplitude *= 0.5f;
+                    frequency *= 2;
+                }
+                
+                elevation[y][x] = Math.abs(value / maxAmplitude);
+                maxElevation = Math.max(maxElevation, elevation[y][x]);
+            }
+        }
+        
+        // Normalize to [0, 1]
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                elevation[y][x] = elevation[y][x] / Math.max(1, maxElevation);
+            }
+        }
+        
+        return elevation;
+    }
+
+    /**
+     * Samples Perlin-like noise at the given coordinates.
+     */
+    private float sampleNoise(float x, float y) {
+        int xi = (int) Math.floor(x);
+        int yi = (int) Math.floor(y);
+        
+        float xf = x - xi;
+        float yf = y - yi;
+        
+        float n00 = hashNoise(xi, yi);
+        float n10 = hashNoise(xi + 1, yi);
+        float n01 = hashNoise(xi, yi + 1);
+        float n11 = hashNoise(xi + 1, yi + 1);
+        
+        float u = smoothstep(xf);
+        float v = smoothstep(yf);
+        
+        float nx0 = lerp(n00, n10, u);
+        float nx1 = lerp(n01, n11, u);
+        return lerp(nx0, nx1, v);
+    }
+
+    /**
+     * Hash-based noise function.
+     */
+    private float hashNoise(int x, int y) {
+        long hash = 0x9E3779B97F4A7C15L;
+        hash ^= (long) x * 73856093L;
+        hash ^= (long) y * 19349663L;
+        hash ^= hash >>> 33;
+        hash *= 0xff51afd7ed558ccdL;
+        hash ^= hash >>> 33;
+        
+        Random temp = new Random(hash);
+        return temp.nextFloat();
+    }
+
+    /**
+     * Generates lakes as connected water regions and rivers.
+     */
+    private void generateWaterFeatures() {
+        // Create lakes at low elevation points only
+        for (int y = 0; y < mapHeight; y++) {
+            for (int x = 0; x < mapWidth; x++) {
+                if (elevationMap[y][x] < BASE_WATER_THRESHOLD - 0.25f) {
+                    isWater[y][x] = true;
+                }
+            }
+        }
+        
+        // Expand lakes slightly for connectivity
+        expandLakes();
+        
+        // Generate rivers connecting high elevation to water
+        generateRivers();
+    }
+
+    /**
+     * Expands water regions to create larger, connected lakes.
+     */
+    private void expandLakes() {
+        boolean[][] visited = new boolean[mapHeight][mapWidth];
+        
+        for (int y = 0; y < mapHeight; y++) {
+            for (int x = 0; x < mapWidth; x++) {
+                if (isWater[y][x] && !visited[y][x]) {
+                    expandLakeRegion(x, y, visited);
+                }
+            }
+        }
+    }
+
+    /**
+     * Expands a single lake region using BFS.
+     */
+    private void expandLakeRegion(int startX, int startY, boolean[][] visited) {
+        Queue<int[]> queue = new LinkedList<>();
+        queue.add(new int[]{startX, startY});
+        visited[startY][startX] = true;
+        
+        while (!queue.isEmpty()) {
+            int[] pos = queue.poll();
+            int x = pos[0];
+            int y = pos[1];
+            
+            // Check all 4 adjacent tiles (not diagonals to avoid over-expansion)
+            int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
+            for (int[] dir : directions) {
+                int nx = x + dir[0];
+                int ny = y + dir[1];
+                
+                if (isValid(nx, ny) && !visited[ny][nx]) {
+                    visited[ny][nx] = true;
+                    // Only expand into adjacent water or very low elevation
+                    if (isWater[ny][nx] || elevationMap[ny][nx] < LAKE_EXPANSION_THRESHOLD - 0.20f) {
+                        queue.add(new int[]{nx, ny});
+                        isWater[ny][nx] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Generates rivers that flow from high elevation to water bodies.
+     */
+    private void generateRivers() {
+        // Find high elevation starting points for rivers (3% chance per eligible tile)
+        for (int y = 0; y < mapHeight; y++) {
+            for (int x = 0; x < mapWidth; x++) {
+                if (!isWater[y][x] && elevationMap[y][x] > 0.65f && random.nextDouble() < 0.03) {
+                    flowRiver(x, y);
+                }
+            }
+        }
+    }
+
+    /**
+     * Flows a river from a starting point downhill using gradient descent.
+     */
+    private void flowRiver(int startX, int startY) {
+        int x = startX;
+        int y = startY;
+        boolean[][] visited = new boolean[mapHeight][mapWidth];
+        int length = 0;
+        int maxLength = mapWidth + mapHeight; // Prevent infinite loops
+        
+        while (length < maxLength && !isWater[y][x]) {
+            visited[y][x] = true;
+            isWater[y][x] = true;
+            
+            // Find the lowest adjacent tile
+            int lowestX = x;
+            int lowestY = y;
+            float lowestElevation = elevationMap[y][x];
+            
+            int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+            for (int[] dir : directions) {
+                int nx = x + dir[0];
+                int ny = y + dir[1];
+                
+                if (isValid(nx, ny) && (!visited[ny][nx] || isWater[ny][nx])) {
+                    if (elevationMap[ny][nx] < lowestElevation) {
+                        lowestX = nx;
+                        lowestY = ny;
+                        lowestElevation = elevationMap[ny][nx];
+                    }
+                }
+            }
+            
+            // If we found a lower tile, move there
+            if (lowestX != x || lowestY != y) {
+                x = lowestX;
+                y = lowestY;
+            } else {
+                break; // Reached local minimum
+            }
+            
+            length++;
+        }
+    }
+
+    /**
+     * Creates a terrain tile at the given position.
+     */
     private Tile createTerrainTile(int x, int y) {
-        double roll = random.nextDouble();
-        if (roll < 0.12) {
+        if (isWater[y][x]) {
             return new WaterTile(x, y);
         }
-        if (roll < 0.32) {
+        
+        // Forest on higher elevations, plain otherwise
+        if (elevationMap[y][x] > 0.60f) {
             return new ForestTile(x, y);
         }
+        
         return new PlainTile(x, y);
+    }
+
+    /**
+     * Checks if coordinates are within map bounds.
+     */
+    private boolean isValid(int x, int y) {
+        return x >= 0 && x < mapWidth && y >= 0 && y < mapHeight;
+    }
+
+    /**
+     * Linear interpolation.
+     */
+    private float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
+    }
+
+    /**
+     * Smoothstep interpolation function.
+     */
+    private float smoothstep(float t) {
+        return t * t * (3 - 2 * t);
     }
 }
