@@ -53,36 +53,70 @@ public class ConstructionCostManager {
     }
 
     public boolean canAffordRoad(Player player) {
+        return canAffordRoad(player, 1.0);
+    }
+
+    public boolean canAffordRoad(Player player, double terrainCostModifier) {
         validatePlayer(player);
-        return player.getMoney() >= roadConstructionCost;
+        return player.getMoney() >= calculateRoadConstructionCost(terrainCostModifier);
     }
 
     public boolean canAffordGarage(Player player) {
+        return canAffordGarage(player, 1.0);
+    }
+
+    public boolean canAffordGarage(Player player, double terrainCostModifier) {
         validatePlayer(player);
-        return player.getMoney() >= garageConstructionCost;
+        return player.getMoney() >= calculateGarageConstructionCost(terrainCostModifier);
     }
 
     public boolean chargeRoadConstruction(Player player) {
+        return chargeRoadConstruction(player, 1.0);
+    }
+
+    public boolean chargeRoadConstruction(Player player, double terrainCostModifier) {
         validatePlayer(player);
-        if (!canAffordRoad(player)) {
+        double actualCost = calculateRoadConstructionCost(terrainCostModifier);
+        if (player.getMoney() < actualCost) {
             return false;
         }
-        player.spendMoney(roadConstructionCost);
+        player.spendMoney(actualCost);
         return true;
     }
 
     public boolean chargeGarageConstruction(Player player) {
+        return chargeGarageConstruction(player, 1.0);
+    }
+
+    public boolean chargeGarageConstruction(Player player, double terrainCostModifier) {
         validatePlayer(player);
-        if (!canAffordGarage(player)) {
+        double actualCost = calculateGarageConstructionCost(terrainCostModifier);
+        if (player.getMoney() < actualCost) {
             return false;
         }
-        player.spendMoney(garageConstructionCost);
+        player.spendMoney(actualCost);
         return true;
+    }
+
+    public double calculateRoadConstructionCost(double terrainCostModifier) {
+        validateTerrainModifier(terrainCostModifier);
+        return roadConstructionCost * terrainCostModifier;
+    }
+
+    public double calculateGarageConstructionCost(double terrainCostModifier) {
+        validateTerrainModifier(terrainCostModifier);
+        return garageConstructionCost * terrainCostModifier;
     }
 
     private void validatePlayer(Player player) {
         if (player == null) {
             throw new IllegalArgumentException("Player cannot be null");
+        }
+    }
+
+    private void validateTerrainModifier(double terrainCostModifier) {
+        if (terrainCostModifier <= 0.0) {
+            throw new IllegalArgumentException("Terrain cost modifier must be positive");
         }
     }
 }
