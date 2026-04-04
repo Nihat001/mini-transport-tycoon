@@ -1,5 +1,16 @@
 package com.transporttycoon;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import com.transporttycoon.engine.EconomyUpdater;
+import com.transporttycoon.engine.SimulationEngine;
+import com.transporttycoon.engine.SimulationSpeedController;
+import com.transporttycoon.engine.VehicleMovementUpdater;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
@@ -14,18 +25,17 @@ import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleStatus;
 import com.transporttycoon.model.vehicle.VehicleType;
-import com.transporttycoon.engine.EconomyUpdater;
-import com.transporttycoon.engine.SimulationEngine;
-import com.transporttycoon.engine.SimulationSpeedController;
-import com.transporttycoon.engine.VehicleMovementUpdater;
 import com.transporttycoon.service.ConstructionCostManager;
 import com.transporttycoon.service.MapGenerationService;
 import com.transporttycoon.ui.GaragePane;
+import com.transporttycoon.ui.LoadGameDialog;
 import com.transporttycoon.ui.MainMenuView;
 import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.ObjectInfoPanel;
-import javafx.application.Platform;
+import com.transporttycoon.ui.SaveGameDialog;
+
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -39,13 +49,6 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * Main JavaFX application class for the Transport Tycoon project.
@@ -216,31 +219,27 @@ public class MainApp extends Application {
         };
 
         saveGameButton.setOnAction(e -> {
-            Optional<String> saveName = promptSaveName(stage, "Save Game", "Enter save name:");
-            if (saveName.isEmpty()) {
-                return;
-            }
-
-            namedSaves.put(saveName.get(), captureGameState(gameMap, player));
-            infoPanel.setError("");
-            infoPanel.setStatus("Saved game: " + saveName.get());
+            SaveGameDialog saveDialog = new SaveGameDialog(stage, new ArrayList<>(namedSaves.keySet()), saveName -> {
+                namedSaves.put(saveName, captureGameState(gameMap, player));
+                infoPanel.setError("");
+                infoPanel.setStatus("Saved game: " + saveName);
+            });
+            saveDialog.showAndWait();
         });
 
         loadGameButton.setOnAction(e -> {
-            Optional<String> saveName = promptSaveName(stage, "Load Game", "Enter save name to load:");
-            if (saveName.isEmpty()) {
-                return;
-            }
+            LoadGameDialog loadDialog = new LoadGameDialog(stage, new ArrayList<>(namedSaves.keySet()), selectedSave -> {
+                SavedGameState state = namedSaves.get(selectedSave);
+                if (state == null) {
+                    infoPanel.setError("No save exists with name: " + selectedSave);
+                    return;
+                }
 
-            SavedGameState state = namedSaves.get(saveName.get());
-            if (state == null) {
-                infoPanel.setError("No save exists with name: " + saveName.get());
-                return;
-            }
-
-            Scene loadedScene = createGameScene(stage, state, state.width(), state.height());
-            stage.setScene(loadedScene);
-            stage.setTitle("Mini Transport Tycoon - Game");
+                Scene loadedScene = createGameScene(stage, state, state.width(), state.height());
+                stage.setScene(loadedScene);
+                stage.setTitle("Mini Transport Tycoon - Game");
+            });
+            loadDialog.showAndWait();
         });
 
         exitGameButton.setOnAction(e -> {

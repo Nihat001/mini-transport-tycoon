@@ -66,15 +66,15 @@ public class LoadGameDialog extends Stage {
         instructionsLabel.setWrapText(true);
         instructionsLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #666666;");
 
-        // Status/message label (initialize early so it can be used in event handlers)
-        messageLabel = new Label();
-        messageLabel.setWrapText(true);
-        messageLabel.setStyle("-fx-font-size: 11px;");
-
         // Available saves list
         savesList = new ListView<>();
         savesList.getItems().addAll(availableSaveNames);
         savesList.setPrefHeight(250);
+
+        // Status/message label (initialize early so it can be used in event handlers)
+        messageLabel = new Label();
+        messageLabel.setWrapText(true);
+        messageLabel.setStyle("-fx-font-size: 11px;");
 
         // Cache the selected save when user clicks
         savesList.setOnMouseClicked(event -> {

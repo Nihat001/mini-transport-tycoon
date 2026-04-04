@@ -35,6 +35,7 @@ import javafx.stage.Stage;
  */
 public class SaveGameDialog extends Stage {
 
+    private final TextInputDialog nameInputDialog;
     private final ListView<String> existingSavesList;
     private final Label messageLabel;
     private String selectedSaveName;
@@ -49,10 +50,6 @@ public class SaveGameDialog extends Stage {
     public SaveGameDialog(Stage owner,
                          List<String> existingSaveNames,
                          Consumer<String> onSaveConfirmed) {
-        if (owner == null || onSaveConfirmed == null) {
-            throw new IllegalArgumentException("Owner and callback cannot be null");
-        }
-
         initOwner(owner);
         initModality(Modality.APPLICATION_MODAL);
         setTitle("Save Game");
@@ -67,17 +64,11 @@ public class SaveGameDialog extends Stage {
         existingSavesList.getItems().addAll(existingSaveNames);
         existingSavesList.setPrefHeight(250);
 
-        // Initialize messageLabel early so it can be used in event handlers
-        messageLabel = new Label();
-        messageLabel.setWrapText(true);
-        messageLabel.setStyle("-fx-font-size: 11px;");
-
-        // Clicking on an existing save pre-fills the selected name
+        // Clicking on an existing save fills in the name field
         existingSavesList.setOnMouseClicked(event -> {
             String selected = existingSavesList.getSelectionModel().getSelectedItem();
             if (selected != null) {
                 selectedSaveName = selected;
-                messageLabel.setText("Selected: " + selected);
             }
         });
 
@@ -86,8 +77,13 @@ public class SaveGameDialog extends Stage {
         leftPanel.setStyle("-fx-border-right: 1px solid #cccccc;");
 
         // Right panel: Save name input and confirmation
-        Label newSaveLabel = new Label("New Save Name:");
+        Label newSaveLabel = new Label("Save Name:");
         newSaveLabel.setStyle("-fx-font-weight: bold;");
+
+        nameInputDialog = new TextInputDialog();
+        nameInputDialog.setTitle("Save Game");
+        nameInputDialog.setHeaderText("Enter a name for this save:");
+        nameInputDialog.setContentText("Save name:");
 
         Label instructionsLabel = new Label(
             "Enter a new save name or select an existing save to overwrite."
@@ -99,6 +95,10 @@ public class SaveGameDialog extends Stage {
         saveButton.setPrefWidth(100);
         Button cancelButton = new Button("Cancel");
         cancelButton.setPrefWidth(100);
+
+        messageLabel = new Label();
+        messageLabel.setWrapText(true);
+        messageLabel.setStyle("-fx-font-size: 11px;");
 
         saveButton.setOnAction(event -> {
             String saveName;
