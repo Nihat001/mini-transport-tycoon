@@ -42,6 +42,9 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
@@ -277,9 +280,25 @@ public class MainApp extends Application {
         Label hint = new Label("Click a garage on the map (Select Tool) to open it.");
         hint.setStyle("-fx-font-style: italic; -fx-text-fill: #555;");
 
+        // Create menu bar
+        MenuBar menuBar = new MenuBar();
+        Menu fileMenu = new Menu("File");
+        MenuItem saveMenuItem = new MenuItem("Save Game");
+        MenuItem loadMenuItem = new MenuItem("Load Game");
+        MenuItem exitMenuItem = new MenuItem("Exit");
+        fileMenu.getItems().addAll(saveMenuItem, loadMenuItem, exitMenuItem);
+
+        saveMenuItem.setOnAction(saveGameButton.getOnAction());
+        loadMenuItem.setOnAction(loadGameButton.getOnAction());
+        exitMenuItem.setOnAction(exitGameButton.getOnAction());
+
+        menuBar.getMenus().add(fileMenu);
+
         HBox topBar = new HBox(14, titleLabel, moneyLabel, saveGameButton, loadGameButton, exitGameButton,
             simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
         topBar.setPadding(new Insets(10));
+
+        VBox topLayout = new VBox(menuBar, topBar);
 
         Button selectButton = new Button("Select Tool");
         selectButton.setOnAction(e -> selectTool(BuildTool.SELECT, selectButton));
@@ -382,7 +401,7 @@ public class MainApp extends Application {
             }
         });
 
-        root.setTop(topBar);
+        root.setTop(topLayout);
         root.setLeft(toolBar);
         root.setCenter(mapView);
         root.setRight(infoPanel);
