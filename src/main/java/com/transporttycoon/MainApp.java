@@ -294,11 +294,10 @@ public class MainApp extends Application {
 
         menuBar.getMenus().add(fileMenu);
 
-        HBox topBar = new HBox(14, titleLabel, moneyLabel, saveGameButton, loadGameButton, exitGameButton,
-            simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
-        topBar.setPadding(new Insets(10));
+        HBox statusBar = new HBox(14, titleLabel, moneyLabel, simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
+        statusBar.setPadding(new Insets(10));
 
-        VBox topLayout = new VBox(menuBar, topBar);
+        VBox topLayout = new VBox(menuBar, statusBar);
 
         Button selectButton = new Button("Select Tool");
         selectButton.setOnAction(e -> selectTool(BuildTool.SELECT, selectButton));
