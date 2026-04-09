@@ -195,9 +195,14 @@ public class MainApp extends Application {
                 gameMap);
         SimulationSpeedController speedController = new SimulationSpeedController();
 
-        Button saveGameButton = new Button("Save");
-        Button loadGameButton = new Button("Load");
-        Button exitGameButton = new Button("Exit");
+        // Create menu bar
+        MenuBar menuBar = new MenuBar();
+        Menu fileMenu = new Menu("File");
+        MenuItem saveMenuItem = new MenuItem("Save Game");
+        MenuItem loadMenuItem = new MenuItem("Load Game");
+        MenuItem exitMenuItem = new MenuItem("Exit to Main Menu");
+        fileMenu.getItems().addAll(saveMenuItem, loadMenuItem, new javafx.scene.control.SeparatorMenuItem(), exitMenuItem);
+        menuBar.getMenus().add(fileMenu);
 
         Button simulationButton = new Button("Start Simulation");
         Label simulationLabel = new Label("Simulation: Paused @ 1x");
@@ -221,7 +226,7 @@ public class MainApp extends Application {
             speed4xButton.setStyle(speed4xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
         };
 
-        saveGameButton.setOnAction(e -> {
+        saveMenuItem.setOnAction(e -> {
             SaveGameDialog saveDialog = new SaveGameDialog(stage, new ArrayList<>(namedSaves.keySet()), saveName -> {
                 namedSaves.put(saveName, captureGameState(gameMap, player));
                 infoPanel.setError("");
@@ -230,7 +235,7 @@ public class MainApp extends Application {
             saveDialog.showAndWait();
         });
 
-        loadGameButton.setOnAction(e -> {
+        loadMenuItem.setOnAction(e -> {
             LoadGameDialog loadDialog = new LoadGameDialog(stage, new ArrayList<>(namedSaves.keySet()), selectedSave -> {
                 SavedGameState state = namedSaves.get(selectedSave);
                 if (state == null) {
@@ -245,7 +250,7 @@ public class MainApp extends Application {
             loadDialog.showAndWait();
         });
 
-        exitGameButton.setOnAction(e -> {
+        exitMenuItem.setOnAction(e -> {
             stopActiveSimulationEngine();
             showMainMenu(stage);
             stage.setTitle("Mini Transport Tycoon");
