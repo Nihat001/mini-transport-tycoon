@@ -288,7 +288,7 @@ public class MainApp extends Application {
         HBox statusBar = new HBox(14, titleLabel, moneyLabel, simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
         statusBar.setPadding(new Insets(10));
 
-        VBox topContainer = new VBox(menuBar, statusBar);
+        VBox topLayout = new VBox(menuBar, statusBar);
 
         Button selectButton = new Button("Select Tool");
         selectButton.setOnAction(e -> selectTool(BuildTool.SELECT, selectButton));
@@ -391,7 +391,7 @@ public class MainApp extends Application {
             }
         });
 
-        root.setTop(topContainer);
+        root.setTop(topLayout);
         root.setLeft(toolBar);
         root.setCenter(mapView);
         root.setRight(infoPanel);
