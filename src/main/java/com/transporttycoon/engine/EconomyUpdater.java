@@ -10,6 +10,7 @@ import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
 
 /**
+ * @author Nihat Masimli
  * Applies the basic economy update for the game.
  *
  * <p>The updater calculates maintenance costs from vehicles and garages, and
@@ -18,10 +19,13 @@ import java.util.function.Supplier;
  */
 public class EconomyUpdater implements DoubleConsumer {
     private static final double INCOME_RATE_PER_LOAD_UNIT = 0.01;
+    private static final double DEFAULT_MAINTENANCE_PERIOD_SECONDS = 1.0;
 
     private final Supplier<List<Garage>> garageSupplier;
     private final Player player;
     private final Runnable onMoneyChanged;
+    private final double maintenancePeriodSeconds;
+    private double maintenanceElapsedSeconds;
 
     /**
      * Creates a new economy updater.
@@ -32,15 +36,38 @@ public class EconomyUpdater implements DoubleConsumer {
      * @throws IllegalArgumentException if {@code garageSupplier} or {@code player} is null
      */
     public EconomyUpdater(Supplier<List<Garage>> garageSupplier, Player player, Runnable onMoneyChanged) {
+        this(garageSupplier, player, onMoneyChanged, DEFAULT_MAINTENANCE_PERIOD_SECONDS);
+    }
+
+    /**
+     * Creates a new economy updater with explicit maintenance charge period.
+     *
+     * @param garageSupplier supplies the garages to evaluate on each tick
+     * @param player the player whose money should be updated
+     * @param onMoneyChanged callback used to refresh UI state after changes
+     * @param maintenancePeriodSeconds interval in simulation seconds between maintenance charges
+     * @throws IllegalArgumentException if dependencies are null or period is not positive
+     */
+    public EconomyUpdater(
+            Supplier<List<Garage>> garageSupplier,
+            Player player,
+            Runnable onMoneyChanged,
+            double maintenancePeriodSeconds
+    ) {
         if (garageSupplier == null) {
             throw new IllegalArgumentException("Garage supplier cannot be null");
         }
         if (player == null) {
             throw new IllegalArgumentException("Player cannot be null");
         }
+        if (maintenancePeriodSeconds <= 0.0) {
+            throw new IllegalArgumentException("Maintenance period must be positive");
+        }
         this.garageSupplier = garageSupplier;
         this.player = player;
         this.onMoneyChanged = onMoneyChanged;
+        this.maintenancePeriodSeconds = maintenancePeriodSeconds;
+        this.maintenanceElapsedSeconds = 0.0;
     }
 
     /**
@@ -60,18 +87,26 @@ public class EconomyUpdater implements DoubleConsumer {
         }
 
         double totalIncome = 0.0;
-        double totalCosts = 0.0;
+        double maintenanceCostPerPeriod = 0.0;
 
         for (Garage garage : garages) {
             for (Vehicle vehicle : garage.getStoredVehicles()) {
-                if (!isEconomicallyActive(vehicle)) {
+                if (vehicle == null) {
                     continue;
                 }
 
-                totalCosts += vehicle.getMaintenanceCost() * deltaSeconds;
+                if (isMaintenanceActive(vehicle)) {
+                    maintenanceCostPerPeriod += Math.max(0.0, vehicle.getMaintenanceCost());
+                }
+
+                if (!isIncomeActive(vehicle)) {
+                    continue;
+                }
                 totalIncome += calculateVehicleIncome(vehicle, deltaSeconds);
             }
         }
+
+        double totalCosts = calculatePeriodicMaintenanceCost(maintenanceCostPerPeriod, deltaSeconds);
 
         double netChange = totalIncome - totalCosts;
         boolean moneyChanged = netChange != 0.0;
@@ -90,6 +125,22 @@ public class EconomyUpdater implements DoubleConsumer {
         return vehicle.getCurrentLoad() * baseIncomeRate * deltaSeconds;
     }
 
+    private double calculatePeriodicMaintenanceCost(double maintenanceCostPerPeriod, double deltaSeconds) {
+        if (maintenanceCostPerPeriod <= 0.0) {
+            maintenanceElapsedSeconds = 0.0;
+            return 0.0;
+        }
+
+        maintenanceElapsedSeconds += deltaSeconds;
+        int completePeriods = (int) Math.floor(maintenanceElapsedSeconds / maintenancePeriodSeconds);
+        if (completePeriods <= 0) {
+            return 0.0;
+        }
+
+        maintenanceElapsedSeconds -= completePeriods * maintenancePeriodSeconds;
+        return maintenanceCostPerPeriod * completePeriods;
+    }
+
     private void applyNetChange(double netChange) {
         if (netChange > 0.0) {
             player.addMoney(netChange);
@@ -106,10 +157,14 @@ public class EconomyUpdater implements DoubleConsumer {
         }
     }
 
-    private boolean isEconomicallyActive(Vehicle vehicle) {
+    private boolean isIncomeActive(Vehicle vehicle) {
         if (vehicle.getStatus() == VehicleStatus.IDLE) {
             return false;
         }
         return vehicle.getAssignedRoute() != null && vehicle.getCurrentLoad() > 0;
+    }
+
+    private boolean isMaintenanceActive(Vehicle vehicle) {
+        return vehicle.getStatus() != VehicleStatus.IDLE && vehicle.getAssignedRoute() != null;
     }
 }
