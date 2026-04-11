@@ -34,4 +34,60 @@ class CityTest {
         assertThrows(IllegalArgumentException.class, () -> city.setDemandFor(null, 10));
         assertThrows(IllegalArgumentException.class, () -> city.setDemandFor(GoodsType.COAL, -1));
     }
+
+    @Test
+    void shouldSupportDemandOnlyForPassengersAndFinishedGoods() {
+        City city = new City(0, 0, 4, 4, "Harbor");
+
+        assertTrue(city.supportsDemandFor(GoodsType.PASSENGERS));
+        assertTrue(city.supportsDemandFor(GoodsType.FOOD));
+        assertTrue(city.supportsDemandFor(GoodsType.STEEL));
+        assertEquals(0, city.getDemandFor(GoodsType.COAL));
+    }
+
+    @Test
+    void deliverGoodsShouldReduceOutstandingDemandAndReturnAcceptedUnits() {
+        City city = new City(1, 1, 3, 3, "Westfield");
+        city.setDemandFor(GoodsType.FOOD, 50);
+
+        int accepted = city.deliverGoods(GoodsType.FOOD, 30);
+
+        assertEquals(30, accepted);
+        assertEquals(20, city.getDemandFor(GoodsType.FOOD));
+    }
+
+    @Test
+    void deliverGoodsShouldCapAcceptedUnitsToCurrentDemand() {
+        City city = new City(1, 1, 3, 3, "Westfield");
+        city.setDemandFor(GoodsType.STEEL, 10);
+
+        int accepted = city.deliverGoods(GoodsType.STEEL, 30);
+
+        assertEquals(10, accepted);
+        assertEquals(0, city.getDemandFor(GoodsType.STEEL));
+    }
+
+    @Test
+    void demandTickShouldIncreaseDemandUsingConfiguredRateAndRespectMaxCap() {
+        City city = new City(2, 2, 4, 4, "Northport");
+        city.setDemandFor(GoodsType.PASSENGERS, 0);
+        city.setMaxDemandFor(GoodsType.PASSENGERS, 5);
+        city.setDemandIncreaseRatePerSecond(GoodsType.PASSENGERS, 2.0);
+
+        city.applyDemandTick(1.2); // +2
+        city.applyDemandTick(1.2); // +2
+        city.applyDemandTick(1.2); // +1 (capped)
+
+        assertEquals(5, city.getDemandFor(GoodsType.PASSENGERS));
+    }
+
+    @Test
+    void shouldRejectDeliveriesAndRatesForUnsupportedOrInvalidDemandInputs() {
+        City city = new City(0, 0, 3, 3, "Delta");
+
+        assertThrows(IllegalArgumentException.class, () -> city.deliverGoods(GoodsType.COAL, 10));
+        assertThrows(IllegalArgumentException.class, () -> city.deliverGoods(GoodsType.FOOD, -1));
+        assertThrows(IllegalArgumentException.class, () -> city.setDemandIncreaseRatePerSecond(GoodsType.STEEL, -0.1));
+        assertThrows(IllegalArgumentException.class, () -> city.setMaxDemandFor(GoodsType.FOOD, -1));
+    }
 }
