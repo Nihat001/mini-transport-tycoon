@@ -7,6 +7,7 @@ import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleStatus;
 
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
 
@@ -48,6 +49,7 @@ public class VehicleMovementUpdater implements DoubleConsumer {
     private final Supplier<List<Vehicle>> vehicleSupplier;
     private final GameMap map;
     private final double dwellSeconds;
+    private final BiConsumer<Vehicle, Stop> onStopReached;
 
     /**
      * Creates a movement updater with the default dwell time.
@@ -57,7 +59,7 @@ public class VehicleMovementUpdater implements DoubleConsumer {
      * @throws IllegalArgumentException if either argument is {@code null}
      */
     public VehicleMovementUpdater(Supplier<List<Vehicle>> vehicleSupplier, GameMap map) {
-        this(vehicleSupplier, map, DEFAULT_DWELL_SECONDS);
+        this(vehicleSupplier, map, DEFAULT_DWELL_SECONDS, null);
     }
 
     /**
@@ -71,6 +73,23 @@ public class VehicleMovementUpdater implements DoubleConsumer {
      */
     public VehicleMovementUpdater(Supplier<List<Vehicle>> vehicleSupplier, GameMap map,
                                   double dwellSeconds) {
+        this(vehicleSupplier, map, dwellSeconds, null);
+    }
+
+    /**
+     * Creates a movement updater with custom dwell time and stop-arrival callback.
+     *
+     * @param vehicleSupplier supplies the list of vehicles to update each tick
+     * @param map             the game map used for path-finding on the road network
+     * @param dwellSeconds    seconds a vehicle waits at each stop before departing
+     * @param onStopReached   callback invoked once when a vehicle reaches a stop
+     */
+    public VehicleMovementUpdater(
+            Supplier<List<Vehicle>> vehicleSupplier,
+            GameMap map,
+            double dwellSeconds,
+            BiConsumer<Vehicle, Stop> onStopReached
+    ) {
         if (vehicleSupplier == null) {
             throw new IllegalArgumentException("Vehicle supplier cannot be null");
         }
@@ -83,6 +102,7 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         this.vehicleSupplier = vehicleSupplier;
         this.map = map;
         this.dwellSeconds = dwellSeconds;
+        this.onStopReached = onStopReached;
     }
 
     /**
@@ -248,12 +268,17 @@ public class VehicleMovementUpdater implements DoubleConsumer {
      * </ul>
      */
     private void onReachedStop(Vehicle vehicle, Route route) {
+        List<Stop> stops = route.getStops();
+        int currentIndex = vehicle.getVehicleStopIndex();
+        Stop reachedStop = stops.get(currentIndex);
+
+        if (onStopReached != null) {
+            onStopReached.accept(vehicle, reachedStop);
+        }
+
         // Dwell at the stop before moving to the next one
         vehicle.setDwellTimeRemaining(dwellSeconds);
         vehicle.setStatus(VehicleStatus.LOADING);
-
-        List<Stop> stops = route.getStops();
-        int currentIndex = vehicle.getVehicleStopIndex();
 
         if (route.isCircular()) {
             // Circular: always move forward, wrap around
