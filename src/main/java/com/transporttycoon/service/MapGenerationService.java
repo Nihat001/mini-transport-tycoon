@@ -438,6 +438,31 @@ public class MapGenerationService {
                 break;
             }
         }
+
+        // Ensure at least one city on normal maps when random attempts fail.
+        if (generatedCities.isEmpty()) {
+            placeFallbackCity();
+        }
+    }
+
+    private void placeFallbackCity() {
+        int maxWidth = Math.min(MAX_CITY_SIZE, mapWidth);
+        int maxHeight = Math.min(MAX_CITY_SIZE, mapHeight);
+
+        for (int height = maxHeight; height >= MIN_CITY_SIZE; height--) {
+            for (int width = maxWidth; width >= MIN_CITY_SIZE; width--) {
+                for (int y = 0; y <= mapHeight - height; y++) {
+                    for (int x = 0; x <= mapWidth - width; x++) {
+                        if (canPlaceCity(x, y, width, height)) {
+                            City city = new City(x, y, width, height, "City 1");
+                            generatedCities.add(city);
+                            markCityArea(x, y, width, height);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
     }
     
     /**
