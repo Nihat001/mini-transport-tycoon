@@ -285,20 +285,6 @@ public class MainApp extends Application {
         Label hint = new Label("Click a garage on the map (Select Tool) to open it.");
         hint.setStyle("-fx-font-style: italic; -fx-text-fill: #555;");
 
-        // Create menu bar
-        MenuBar menuBar = new MenuBar();
-        Menu fileMenu = new Menu("File");
-        MenuItem saveMenuItem = new MenuItem("Save Game");
-        MenuItem loadMenuItem = new MenuItem("Load Game");
-        MenuItem exitMenuItem = new MenuItem("Exit");
-        fileMenu.getItems().addAll(saveMenuItem, loadMenuItem, exitMenuItem);
-
-        saveMenuItem.setOnAction(saveGameButton.getOnAction());
-        loadMenuItem.setOnAction(loadGameButton.getOnAction());
-        exitMenuItem.setOnAction(exitGameButton.getOnAction());
-
-        menuBar.getMenus().add(fileMenu);
-
         HBox statusBar = new HBox(14, titleLabel, moneyLabel, simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
         statusBar.setPadding(new Insets(10));
 
