@@ -16,6 +16,20 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class EconomyUpdaterTest {
 
+    private static Route createActiveRoute() {
+        Route route = new Route("route-maint", "Maintenance route");
+        route.addStop(new Stop("s1", "Origin", 0, 0, StopType.SUPPLY));
+        route.addStop(new Stop("s2", "Dest", 1, 0, StopType.DEMAND));
+        return route;
+    }
+
+    private static Truck createMaintenanceActiveTruck(String id) {
+        Truck truck = new Truck(id, 0, 0);
+        truck.setAssignedRoute(createActiveRoute());
+        truck.setStatus(VehicleStatus.MOVING);
+        return truck;
+    }
+
     @Test
     void acceptShouldApplyIncomeAndCosts() {
         Player player = new Player(1000);
@@ -86,5 +100,83 @@ class EconomyUpdaterTest {
                 () -> new EconomyUpdater(null, player, null));
         assertThrows(IllegalArgumentException.class,
                 () -> new EconomyUpdater(() -> List.of(), null, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> new EconomyUpdater(() -> List.of(), player, null, 0.0));
+    }
+
+    @Test
+    void maintenanceShouldBeChargedAfterOneFullPeriod() {
+        Player player = new Player(1000);
+        Garage garage = new Garage("Central", 0, 0, 1);
+        Truck truck = createMaintenanceActiveTruck("truck-maint-1");
+        garage.addVehicle(truck);
+
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 2.0);
+        updater.accept(2.0);
+
+        assertEquals(900.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void maintenanceShouldNotBeChargedBeforeFullPeriodIsReached() {
+        Player player = new Player(1000);
+        Garage garage = new Garage("Central", 0, 0, 1);
+        Truck truck = createMaintenanceActiveTruck("truck-maint-2");
+        garage.addVehicle(truck);
+
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 2.0);
+        updater.accept(1.99);
+
+        assertEquals(1000.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void maintenanceShouldAccumulateAcrossMultipleVehicles() {
+        Player player = new Player(1000);
+        Garage garage = new Garage("Central", 0, 0, 2);
+        garage.addVehicle(createMaintenanceActiveTruck("truck-maint-a"));
+        garage.addVehicle(createMaintenanceActiveTruck("truck-maint-b"));
+
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 1.0);
+        updater.accept(1.0);
+
+        assertEquals(800.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void pausedSimulationShouldNotChargeMaintenanceWhenNoTimeElapses() {
+        Player player = new Player(1000);
+        Garage garage = new Garage("Central", 0, 0, 1);
+        garage.addVehicle(createMaintenanceActiveTruck("truck-maint-3"));
+
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 1.0);
+        updater.accept(0.0);
+
+        assertEquals(1000.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void moneyDecreaseShouldMatchExpectedMaintenanceAcrossMultiplePeriods() {
+        Player player = new Player(1000);
+        Garage garage = new Garage("Central", 0, 0, 1);
+        garage.addVehicle(createMaintenanceActiveTruck("truck-maint-4"));
+
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 3.0);
+        updater.accept(7.0);
+
+        assertEquals(800.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void vehicleShouldNotBeChargedTwiceWithinSamePeriod() {
+        Player player = new Player(1000);
+        Garage garage = new Garage("Central", 0, 0, 1);
+        garage.addVehicle(createMaintenanceActiveTruck("truck-maint-5"));
+
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 2.0);
+        updater.accept(2.0);
+        updater.accept(0.5);
+
+        assertEquals(900.0, player.getMoney(), 1e-9);
     }
 }
