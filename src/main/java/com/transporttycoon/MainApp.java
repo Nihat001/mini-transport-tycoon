@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.transporttycoon.engine.EconomyUpdater;
+import com.transporttycoon.engine.DeliveryRewardConnector;
 import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
 import com.transporttycoon.engine.VehicleMovementUpdater;
@@ -26,6 +27,7 @@ import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleStatus;
 import com.transporttycoon.model.vehicle.VehicleType;
 import com.transporttycoon.service.ConstructionCostManager;
+import com.transporttycoon.service.DeliveryIncomeCalculator;
 import com.transporttycoon.service.MapGenerationService;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.LoadGameDialog;
@@ -187,12 +189,19 @@ public class MainApp extends Application {
         mapView.setGarages(gameMap.getGarages());
         mapView.syncVehiclesFromGarages();
 
+        DeliveryRewardConnector deliveryRewardConnector = new DeliveryRewardConnector(
+            player,
+            new DeliveryIncomeCalculator(),
+            refreshMoneyLabel);
+
         // Collect all vehicles from all garages for the movement updater
         VehicleMovementUpdater movementUpdater = new VehicleMovementUpdater(
                 () -> gameMap.getGarages().stream()
                         .flatMap(g -> g.getStoredVehicles().stream())
                         .collect(Collectors.toList()),
-                gameMap);
+            gameMap,
+            VehicleMovementUpdater.DEFAULT_DWELL_SECONDS,
+            deliveryRewardConnector::onStopArrival);
         SimulationSpeedController speedController = new SimulationSpeedController();
 
         // Create menu bar
