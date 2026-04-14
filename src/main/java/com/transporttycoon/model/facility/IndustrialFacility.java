@@ -1,12 +1,12 @@
 package com.transporttycoon.model.facility;
 
-import com.transporttycoon.model.goods.GoodsType;
-
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+
+import com.transporttycoon.model.goods.GoodsType;
 
 /**
  * Represents a multi-tile industrial facility that produces and/or consumes goods.
@@ -329,6 +329,28 @@ public class IndustrialFacility {
         int removed = Math.min(current, amount);
         storedGoods.put(goodsType, current - removed);
         return removed;
+    }
+
+    /**
+     * Restores produced goods inventory for persistence restore.
+     */
+    public void setStoredAmount(GoodsType goodsType, int amount) {
+        validateProducedGoods(goodsType);
+        if (amount < 0 || amount > maxStoredUnitsPerGood) {
+            throw new IllegalArgumentException("Stored amount must be between 0 and " + maxStoredUnitsPerGood);
+        }
+        storedGoods.put(goodsType, amount);
+    }
+
+    /**
+     * Restores consumed goods inventory for persistence restore.
+     */
+    public void setConsumedInventoryAmount(GoodsType goodsType, int amount) {
+        validateConsumedGoods(goodsType);
+        if (amount < 0 || amount > maxStoredUnitsPerGood) {
+            throw new IllegalArgumentException("Consumed inventory must be between 0 and " + maxStoredUnitsPerGood);
+        }
+        consumedGoodsInventory.put(goodsType, amount);
     }
 
     private void validateProducedGoods(GoodsType goodsType) {
