@@ -7,14 +7,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.DeliveryRewardConnector;
+import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
 import com.transporttycoon.engine.VehicleMovementUpdater;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
+import com.transporttycoon.model.route.Route;
+import com.transporttycoon.model.route.Stop;
+import com.transporttycoon.model.route.StopType;
 import com.transporttycoon.model.tile.BridgeTile;
 import com.transporttycoon.model.tile.ForestTile;
 import com.transporttycoon.model.tile.PlainTile;
@@ -475,6 +478,24 @@ public class MainApp extends Application {
             }
         }
 
+        List<RouteState> routeStates = new ArrayList<>();
+        for (Route route : gameMap.getRoutes()) {
+            List<StopState> stopStates = new ArrayList<>();
+            for (Stop stop : route.getStops()) {
+                stopStates.add(new StopState(
+                        stop.getId(),
+                        stop.getName(),
+                        stop.getPositionX(),
+                        stop.getPositionY(),
+                        stop.getType()));
+            }
+            routeStates.add(new RouteState(
+                    route.getId(),
+                    route.getName(),
+                    route.isCircular(),
+                    stopStates));
+        }
+
         List<GarageState> garageStates = new ArrayList<>();
         for (Garage garage : gameMap.getGarages()) {
             List<VehicleState> vehicleStates = new ArrayList<>();
@@ -485,7 +506,11 @@ public class MainApp extends Application {
                         vehicle.getPositionX(),
                         vehicle.getPositionY(),
                         vehicle.getStatus(),
-                        vehicle.getCurrentLoad()));
+                        vehicle.getCurrentLoad(),
+                        vehicle.getAssignedRoute() != null ? vehicle.getAssignedRoute().getId() : null,
+                        vehicle.getVehicleStopIndex(),
+                        vehicle.getDwellTimeRemaining(),
+                        vehicle.getRouteDirection()));
             }
 
             garageStates.add(new GarageState(
@@ -496,7 +521,7 @@ public class MainApp extends Application {
                     vehicleStates));
         }
 
-        return new SavedGameState(width, height, tileTypes, roads, garageStates, player.getMoney());
+        return new SavedGameState(width, height, tileTypes, roads, garageStates, routeStates, player.getMoney());
     }
 
     private GameMap restoreGameMap(SavedGameState state) {
@@ -516,6 +541,13 @@ public class MainApp extends Application {
             }
         }
 
+        Map<String, Route> routeById = new HashMap<>();
+        for (RouteState routeState : state.routes()) {
+            Route route = createRouteFromState(routeState);
+            map.addRoute(route);
+            routeById.put(route.getId(), route);
+        }
+
         for (GarageState garageState : state.garages()) {
             if (!map.canPlaceGarage(garageState.x(), garageState.y())) {
                 continue;
@@ -531,7 +563,17 @@ public class MainApp extends Application {
                 if (!garage.canAcceptVehicle()) {
                     break;
                 }
-                garage.addVehicle(createVehicleFromState(vehicleState));
+                Vehicle vehicle = createVehicleFromState(vehicleState);
+                if (vehicleState.assignedRouteId() != null) {
+                    Route assignedRoute = routeById.get(vehicleState.assignedRouteId());
+                    if (assignedRoute != null) {
+                        vehicle.setAssignedRoute(assignedRoute);
+                        vehicle.setVehicleStopIndex(vehicleState.vehicleStopIndex());
+                        vehicle.setDwellTimeRemaining(vehicleState.dwellTimeRemaining());
+                        vehicle.setRouteDirection(vehicleState.routeDirection());
+                    }
+                }
+                garage.addVehicle(vehicle);
             }
 
             map.placeGarage(garage);
@@ -567,6 +609,18 @@ public class MainApp extends Application {
         int clampedLoad = Math.max(0, Math.min(vehicle.getCapacity(), vehicleState.currentLoad()));
         vehicle.setCurrentLoad(clampedLoad);
         return vehicle;
+    }
+
+    private Route createRouteFromState(RouteState state) {
+        Route route = new Route(state.id(), state.name(), state.isCircular());
+        for (StopState stopState : state.stops()) {
+            route.addStop(createStopFromState(stopState));
+        }
+        return route;
+    }
+
+    private Stop createStopFromState(StopState state) {
+        return new Stop(state.id(), state.name(), state.positionX(), state.positionY(), state.type());
     }
 
     private void stopActiveSimulationEngine() {
@@ -613,7 +667,25 @@ public class MainApp extends Application {
             TileType[][] tileTypes,
             boolean[][] roads,
             List<GarageState> garages,
+            List<RouteState> routes,
             double playerMoney
+        ) {
+        }
+
+        private record RouteState(
+            String id,
+            String name,
+            boolean isCircular,
+            List<StopState> stops
+        ) {
+        }
+
+        private record StopState(
+            String id,
+            String name,
+            double positionX,
+            double positionY,
+            StopType type
         ) {
         }
 
@@ -632,7 +704,11 @@ public class MainApp extends Application {
             double positionX,
             double positionY,
             VehicleStatus status,
-            int currentLoad
+            int currentLoad,
+            String assignedRouteId,
+            int vehicleStopIndex,
+            double dwellTimeRemaining,
+            int routeDirection
         ) {
         }
 }
