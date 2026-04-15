@@ -483,6 +483,24 @@ public class MainApp extends Application {
             }
         }
 
+        List<RouteState> routeStates = new ArrayList<>();
+        for (Route route : gameMap.getRoutes()) {
+            List<StopState> stopStates = new ArrayList<>();
+            for (Stop stop : route.getStops()) {
+                stopStates.add(new StopState(
+                        stop.getId(),
+                        stop.getName(),
+                        stop.getPositionX(),
+                        stop.getPositionY(),
+                        stop.getType()));
+            }
+            routeStates.add(new RouteState(
+                    route.getId(),
+                    route.getName(),
+                    route.isCircular(),
+                    stopStates));
+        }
+
         List<GarageState> garageStates = new ArrayList<>();
         for (Garage garage : gameMap.getGarages()) {
             List<VehicleState> vehicleStates = new ArrayList<>();
@@ -562,24 +580,6 @@ public class MainApp extends Application {
                     Map.copyOf(totalConsumed)));
         }
 
-        List<RouteState> routeStates = new ArrayList<>();
-        for (Route route : gameMap.getRoutes()) {
-            List<StopState> stopStates = route.getStops().stream()
-                    .map(stop -> new StopState(
-                            stop.getId(),
-                            stop.getName(),
-                            stop.getPositionX(),
-                            stop.getPositionY(),
-                            stop.getType()))
-                    .collect(Collectors.toList());
-
-            routeStates.add(new RouteState(
-                    route.getId(),
-                    route.getName(),
-                    route.isCircular(),
-                    stopStates));
-        }
-
         return new SavedGameState(
                 width,
                 height,
@@ -616,7 +616,6 @@ public class MainApp extends Application {
         for (FacilityState facilityState : state.facilities()) {
             map.addFacility(createFacilityFromState(facilityState));
         }
-
         Map<String, Route> routeById = new HashMap<>();
         for (RouteState routeState : state.routes()) {
             Route route = createRouteFromState(routeState);
@@ -817,7 +816,6 @@ public class MainApp extends Application {
             Map<GoodsType, Integer> totalConsumedGoods
         ) {
         }
-
         private record RouteState(
             String id,
             String name,
