@@ -1,10 +1,12 @@
 package com.transporttycoon;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.transporttycoon.engine.DeliveryRewardConnector;
@@ -13,6 +15,9 @@ import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
 import com.transporttycoon.engine.VehicleMovementUpdater;
 import com.transporttycoon.model.Garage;
+import com.transporttycoon.model.facility.City;
+import com.transporttycoon.model.facility.IndustrialFacility;
+import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.route.Route;
@@ -521,7 +526,70 @@ public class MainApp extends Application {
                     vehicleStates));
         }
 
-        return new SavedGameState(width, height, tileTypes, roads, garageStates, routeStates, player.getMoney());
+        List<CityState> cityStates = new ArrayList<>();
+        for (City city : gameMap.getCities()) {
+            Map<GoodsType, Integer> maxDemandProfile = new EnumMap<>(GoodsType.class);
+            maxDemandProfile.put(GoodsType.PASSENGERS, city.getMaxDemandFor(GoodsType.PASSENGERS));
+            maxDemandProfile.put(GoodsType.FOOD, city.getMaxDemandFor(GoodsType.FOOD));
+            maxDemandProfile.put(GoodsType.STEEL, city.getMaxDemandFor(GoodsType.STEEL));
+
+            Map<GoodsType, Double> demandIncreaseRates = new EnumMap<>(GoodsType.class);
+            demandIncreaseRates.put(GoodsType.PASSENGERS, city.getDemandIncreaseRatePerSecond(GoodsType.PASSENGERS));
+            demandIncreaseRates.put(GoodsType.FOOD, city.getDemandIncreaseRatePerSecond(GoodsType.FOOD));
+            demandIncreaseRates.put(GoodsType.STEEL, city.getDemandIncreaseRatePerSecond(GoodsType.STEEL));
+
+            cityStates.add(new CityState(
+                    city.getStartX(),
+                    city.getStartY(),
+                    city.getWidth(),
+                    city.getHeight(),
+                    city.getName(),
+                    Map.copyOf(city.getDemandProfile()),
+                    Map.copyOf(maxDemandProfile),
+                    Map.copyOf(demandIncreaseRates)));
+        }
+
+        List<FacilityState> facilityStates = new ArrayList<>();
+        for (IndustrialFacility facility : gameMap.getFacilities()) {
+            Map<GoodsType, Integer> consumedInventory = new EnumMap<>(GoodsType.class);
+            Map<GoodsType, Double> consumptionRates = new EnumMap<>(GoodsType.class);
+            Map<GoodsType, Integer> totalConsumed = new EnumMap<>(GoodsType.class);
+            for (GoodsType goodsType : facility.getConsumedGoods()) {
+                consumedInventory.put(goodsType, facility.getConsumedInventoryAmount(goodsType));
+                consumptionRates.put(goodsType, facility.getConsumptionRatePerSecond(goodsType));
+                totalConsumed.put(goodsType, facility.getTotalConsumedAmount(goodsType));
+            }
+
+            Map<GoodsType, Double> productionRates = new EnumMap<>(GoodsType.class);
+            for (GoodsType goodsType : facility.getProducedGoods()) {
+                productionRates.put(goodsType, facility.getProductionRatePerSecond(goodsType));
+            }
+
+            facilityStates.add(new FacilityState(
+                    facility.getStartX(),
+                    facility.getStartY(),
+                    facility.getWidth(),
+                    facility.getHeight(),
+                    facility.getName(),
+                    Set.copyOf(facility.getProducedGoods()),
+                    Set.copyOf(facility.getConsumedGoods()),
+                    Map.copyOf(facility.getStoredGoodsSnapshot()),
+                    Map.copyOf(consumedInventory),
+                    Map.copyOf(productionRates),
+                    Map.copyOf(consumptionRates),
+                    Map.copyOf(totalConsumed)));
+        }
+
+        return new SavedGameState(
+                width,
+                height,
+                tileTypes,
+                roads,
+                garageStates,
+                cityStates,
+                facilityStates,
+                routeStates,
+                player.getMoney());
     }
 
     private GameMap restoreGameMap(SavedGameState state) {
@@ -541,6 +609,13 @@ public class MainApp extends Application {
             }
         }
 
+        for (CityState cityState : state.cities()) {
+            map.addCity(createCityFromState(cityState));
+        }
+
+        for (FacilityState facilityState : state.facilities()) {
+            map.addFacility(createFacilityFromState(facilityState));
+        }
         Map<String, Route> routeById = new HashMap<>();
         for (RouteState routeState : state.routes()) {
             Route route = createRouteFromState(routeState);
@@ -568,9 +643,10 @@ public class MainApp extends Application {
                     Route assignedRoute = routeById.get(vehicleState.assignedRouteId());
                     if (assignedRoute != null) {
                         vehicle.setAssignedRoute(assignedRoute);
-                        vehicle.setVehicleStopIndex(vehicleState.vehicleStopIndex());
-                        vehicle.setDwellTimeRemaining(vehicleState.dwellTimeRemaining());
+                        int stopIndex = Math.max(0, Math.min(vehicleState.vehicleStopIndex(), assignedRoute.getStopCount() - 1));
+                        vehicle.setVehicleStopIndex(stopIndex);
                         vehicle.setRouteDirection(vehicleState.routeDirection());
+                        vehicle.setDwellTimeRemaining(vehicleState.dwellTimeRemaining());
                     }
                 }
                 garage.addVehicle(vehicle);
@@ -580,6 +656,57 @@ public class MainApp extends Application {
         }
 
         return map;
+    }
+
+    private City createCityFromState(CityState state) {
+        City city = new City(state.startX(), state.startY(), state.width(), state.height(), state.name());
+        for (Map.Entry<GoodsType, Integer> entry : state.maxDemandProfile().entrySet()) {
+            city.setMaxDemandFor(entry.getKey(), entry.getValue());
+        }
+        for (Map.Entry<GoodsType, Integer> entry : state.demandProfile().entrySet()) {
+            city.setDemandFor(entry.getKey(), entry.getValue());
+        }
+        for (Map.Entry<GoodsType, Double> entry : state.demandIncreaseRatePerSecond().entrySet()) {
+            city.setDemandIncreaseRatePerSecond(entry.getKey(), entry.getValue());
+        }
+        return city;
+    }
+
+    private IndustrialFacility createFacilityFromState(FacilityState state) {
+        IndustrialFacility facility = new IndustrialFacility(
+                state.startX(),
+                state.startY(),
+                state.width(),
+                state.height(),
+                state.name(),
+                state.producedGoods(),
+                state.consumedGoods());
+
+        for (Map.Entry<GoodsType, Double> entry : state.productionRatePerSecond().entrySet()) {
+            facility.setProductionRatePerSecond(entry.getKey(), entry.getValue());
+        }
+        for (Map.Entry<GoodsType, Double> entry : state.consumptionRatePerSecond().entrySet()) {
+            facility.setConsumptionRatePerSecond(entry.getKey(), entry.getValue());
+        }
+        for (Map.Entry<GoodsType, Integer> entry : state.storedGoods().entrySet()) {
+            facility.setStoredAmount(entry.getKey(), entry.getValue());
+        }
+        for (Map.Entry<GoodsType, Integer> entry : state.consumedGoodsInventory().entrySet()) {
+            facility.setConsumedInventoryAmount(entry.getKey(), entry.getValue());
+        }
+        return facility;
+    }
+
+    private Route createRouteFromState(RouteState state) {
+        Route route = new Route(state.id(), state.name(), state.isCircular());
+        for (StopState stopState : state.stops()) {
+            route.addStop(createStopFromState(stopState));
+        }
+        return route;
+    }
+
+    private Stop createStopFromState(StopState state) {
+        return new Stop(state.id(), state.name(), state.positionX(), state.positionY(), state.type());
     }
 
     private Tile createTileForType(TileType tileType, int x, int y) {
@@ -609,18 +736,6 @@ public class MainApp extends Application {
         int clampedLoad = Math.max(0, Math.min(vehicle.getCapacity(), vehicleState.currentLoad()));
         vehicle.setCurrentLoad(clampedLoad);
         return vehicle;
-    }
-
-    private Route createRouteFromState(RouteState state) {
-        Route route = new Route(state.id(), state.name(), state.isCircular());
-        for (StopState stopState : state.stops()) {
-            route.addStop(createStopFromState(stopState));
-        }
-        return route;
-    }
-
-    private Stop createStopFromState(StopState state) {
-        return new Stop(state.id(), state.name(), state.positionX(), state.positionY(), state.type());
     }
 
     private void stopActiveSimulationEngine() {
@@ -667,11 +782,40 @@ public class MainApp extends Application {
             TileType[][] tileTypes,
             boolean[][] roads,
             List<GarageState> garages,
+            List<CityState> cities,
+            List<FacilityState> facilities,
             List<RouteState> routes,
             double playerMoney
         ) {
         }
 
+        private record CityState(
+            int startX,
+            int startY,
+            int width,
+            int height,
+            String name,
+            Map<GoodsType, Integer> demandProfile,
+            Map<GoodsType, Integer> maxDemandProfile,
+            Map<GoodsType, Double> demandIncreaseRatePerSecond
+        ) {
+        }
+
+        private record FacilityState(
+            int startX,
+            int startY,
+            int width,
+            int height,
+            String name,
+            Set<GoodsType> producedGoods,
+            Set<GoodsType> consumedGoods,
+            Map<GoodsType, Integer> storedGoods,
+            Map<GoodsType, Integer> consumedGoodsInventory,
+            Map<GoodsType, Double> productionRatePerSecond,
+            Map<GoodsType, Double> consumptionRatePerSecond,
+            Map<GoodsType, Integer> totalConsumedGoods
+        ) {
+        }
         private record RouteState(
             String id,
             String name,
