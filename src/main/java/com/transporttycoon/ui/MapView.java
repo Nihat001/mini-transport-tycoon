@@ -287,6 +287,7 @@ public class MapView extends Pane {
         renderCityFootprints(context);
         renderFacilityFootprints(context);
         renderGarageMarkers(context);
+        renderAvailableStops(context);
         renderRouteStopMarkers(context);
         renderVehicles(context);
         renderSelection(context);
@@ -506,6 +507,36 @@ public class MapView extends Pane {
             marker.setOpacity(0.9);
             addTileClickHandler(marker, gx, gy);
             getChildren().add(marker);
+        }
+    }
+
+    /**
+     * Renders available stops that are not yet assigned to any route.
+     * These are stops placed near cities and facilities waiting to be used.
+     */
+    private void renderAvailableStops(RenderContext context) {
+        if (gameMap == null || gameMap.getStops() == null || gameMap.getStops().isEmpty()) {
+            return;
+        }
+
+        for (Stop stop : gameMap.getStops()) {
+            if (stop == null) {
+                continue;
+            }
+
+            IsometricProjection.ScreenPoint point =
+                    projection.tileToScreen(stop.getPositionX(), stop.getPositionY(), 
+                                          context.originX(), context.originY());
+            
+            // Draw as a star/marker with slightly larger size
+            Circle stopMarker = new Circle(
+                    point.x(),
+                    point.y() - (projection.getTileElevation() * 0.86),
+                    projection.getHalfTileHeight() * 0.30);
+            stopMarker.setFill(getStopColor(stop.getType()));
+            stopMarker.setStroke(Color.WHITE);
+            stopMarker.setStrokeWidth(1.5);
+            getChildren().add(stopMarker);
         }
     }
 

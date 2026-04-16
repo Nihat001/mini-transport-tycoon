@@ -4,6 +4,7 @@ import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.facility.IndustrialFacility;
 import com.transporttycoon.model.route.Route;
+import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.tile.Tile;
 
 import java.util.Collections;
@@ -25,6 +26,7 @@ public class GameMap {
     private final List<Route> routes = new CopyOnWriteArrayList<>();
     private final List<City> cities = new CopyOnWriteArrayList<>();
     private final List<IndustrialFacility> facilities = new CopyOnWriteArrayList<>();
+    private final List<Stop> stops = new CopyOnWriteArrayList<>();
 
     /**
      * Creates a new empty map with the given dimensions.
@@ -256,6 +258,46 @@ public class GameMap {
             throw new IllegalArgumentException("Facility cannot be null");
         }
         facilities.add(facility);
+    }
+
+    /**
+     * Returns an unmodifiable list of stops on this map.
+     *
+     * @return list of stops
+     */
+    public List<Stop> getStops() {
+        return Collections.unmodifiableList(stops);
+    }
+
+    /**
+     * Determines whether a stop can be placed at the given tile.
+     *
+     * @param x the tile x-coordinate
+     * @param y the tile y-coordinate
+     * @return {@code true} if the tile exists, is buildable, and has no stop yet
+     */
+    public boolean canPlaceStop(int x, int y) {
+        if (!isInsideBounds(x, y)) {
+            return false;
+        }
+        Tile tile = getTile(x, y);
+        if (tile == null || !tile.isBuildable()) {
+            return false;
+        }
+        return stops.stream().noneMatch(s -> s.getPositionX() == x && s.getPositionY() == y);
+    }
+
+    /**
+     * Adds a stop to this map.
+     *
+     * @param stop the stop to add
+     * @throws IllegalArgumentException if stop is null
+     */
+    public void addStop(Stop stop) {
+        if (stop == null) {
+            throw new IllegalArgumentException("Stop cannot be null");
+        }
+        stops.add(stop);
     }
 
     private void validateCoordinates(int x, int y) {

@@ -82,7 +82,7 @@ public class MainApp extends Application {
      * Enumeration of available build tools.
      */
     private enum BuildTool {
-        SELECT, ROAD, GARAGE
+        SELECT, ROAD, GARAGE, STOP
     }
 
     /**
@@ -304,7 +304,7 @@ public class MainApp extends Application {
         speed4xButton.setToggleGroup(speedGroup);
         speed1xButton.setSelected(true);
         HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
-        Button[] buildButtons = new Button[3];
+        Button[] buildButtons = new Button[4];
 
         // Enhanced simulation status refresh (M3-33)
         Runnable refreshSimulationDisplay = () -> {
@@ -497,11 +497,16 @@ public class MainApp extends Application {
         garageButton.setText("Build Garage ($" + (long) constructionCostManager.getGarageConstructionCost() + ")");
         garageButton.setOnAction(e -> selectTool(BuildTool.GARAGE, garageButton));
 
+        Button stopButton = new Button("Build Stop");
+        stopButton.setText("Build Stop ($" + (long) constructionCostManager.getStopConstructionCost() + ")");
+        stopButton.setOnAction(e -> selectTool(BuildTool.STOP, stopButton));
+
         buildButtons[0] = selectButton;
         buildButtons[1] = roadButton;
         buildButtons[2] = garageButton;
+        buildButtons[3] = stopButton;
 
-        VBox toolBar = new VBox(10, selectButton, roadButton, garageButton);
+        VBox toolBar = new VBox(10, selectButton, roadButton, garageButton, stopButton);
         toolBar.setPadding(new Insets(10));
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
@@ -633,6 +638,39 @@ public class MainApp extends Application {
                 infoPanel.setSuccess("Placed garage at " + x + "," + y
                     + " (-$" + (long) Math.ceil(actualGarageCost) + ")");
             }
+
+            if (currentTool == BuildTool.STOP) {
+                if (!gameMap.canPlaceStop(x, y)) {
+                    infoPanel.setError("Cannot place stop at " + x + "," + y);
+                    return;
+                }
+
+                double terrainCostModifier = gameMap.getTile(x, y).getConstructionCostModifier();
+                double actualStopCost = constructionCostManager.calculateStopConstructionCost(terrainCostModifier);
+
+                if (!constructionCostManager.chargeStopConstruction(player, terrainCostModifier)) {
+                    infoPanel.setError("Not enough money to place stop. Cost: $"
+                            + (long) Math.ceil(actualStopCost));
+                    return;
+                }
+
+                // Generate meaningful stop name based on adjacent city/facility
+                Object[] nameAndType = generateStopNameAndType(x, y, gameMap);
+                String stopName = (String) nameAndType[0];
+                StopType stopType = (StopType) nameAndType[1];
+
+                Stop newStop = new Stop("Stop_" + x + "_" + y, stopName, (double)x, (double)y, stopType);
+                gameMap.addStop(newStop);
+                mapView.refresh();
+                refreshMoneyLabel.run();
+                refreshEconomyPanel.run();
+                checkBankruptcy.run();
+                if (gameOver.get()) {
+                    return;
+                }
+                infoPanel.setSuccess("Placed stop at " + x + "," + y
+                    + " (-$" + (long) Math.ceil(actualStopCost) + ")");
+            }
         });
 
         // Right side panel with info panel and minimap
@@ -746,6 +784,55 @@ public class MainApp extends Application {
         alert.setHeaderText(header);
         alert.setContentText(content);
         alert.showAndWait();
+    }
+
+    /**
+     * Generates a meaningful stop name based on adjacent cities/facilities and determines its type.
+     * Returns an array: [stopName (String), stopType (StopType)]
+     */
+    private Object[] generateStopNameAndType(int x, int y, GameMap map) {
+        String stopName = "Stop at (" + x + ", " + y + ")";
+        StopType stopType = StopType.NEUTRAL;
+        
+        // Check if adjacent to any city
+        for (City city : map.getCities()) {
+            if (isAdjacentTo(x, y, city.getStartX(), city.getStartY(), city.getWidth(), city.getHeight())) {
+                stopName = city.getName() + "'s Stop";
+                stopType = StopType.DEMAND;
+                break;
+            }
+        }
+        
+        // Check if adjacent to any facility (takes priority over city)
+        for (IndustrialFacility facility : map.getFacilities()) {
+            if (isAdjacentTo(x, y, facility.getStartX(), facility.getStartY(), facility.getWidth(), facility.getHeight())) {
+                stopName = facility.getName() + "'s Stop";
+                stopType = facility.getProducedGoods().isEmpty() ? StopType.DEMAND : StopType.SUPPLY;
+                break;
+            }
+        }
+        
+        return new Object[]{stopName, stopType};
+    }
+    
+    /**
+     * Check if a point (x, y) is adjacent to a rectangular area.
+     */
+    private boolean isAdjacentTo(int x, int y, int startX, int startY, int width, int height) {
+        // Check all 8 adjacent tiles
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                if (dx == 0 && dy == 0) continue;
+                int checkX = x + dx;
+                int checkY = y + dy;
+                
+                if (checkX >= startX && checkX < startX + width &&
+                    checkY >= startY && checkY < startY + height) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private SavedGameState captureGameState(GameMap gameMap, Player player) {

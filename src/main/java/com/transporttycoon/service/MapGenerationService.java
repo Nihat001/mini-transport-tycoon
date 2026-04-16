@@ -38,7 +38,7 @@ public class MapGenerationService {
     private static final int MIN_CITY_SIZE = 1;
     private static final int MAX_CITY_SIZE = 3;
     private static final int TARGET_CITY_COUNT = 30;
-    private static final int SPACING_BUFFER = 0; // Minimum tiles between facilities/cities (0 allows adjacent)
+    private static final int SPACING_BUFFER = 1; // Minimum tiles between facilities/cities (1 prevents adjacent)
     
     // Facility generation constants
     private static final int MIN_FACILITY_SIZE = 1;
