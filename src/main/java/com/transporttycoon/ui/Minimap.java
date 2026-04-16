@@ -21,9 +21,10 @@ import java.util.function.BiConsumer;
 /**
  * Mini-map component showing an overview of the entire game world.
  *
- * <p>This panel displays a scaled-down version of the map with simplified
+ * <p>This panel displays a scaled-down version of the map with
  * rendering showing terrain, roads, cities, facilities, garages, and vehicles
- * for quick navigation and situational awareness.</p>
+ * for quick navigation and situational awareness, plus viewport indication
+ * and click-to-navigate support.</p>
  */
 public class Minimap extends Pane {
 
@@ -115,7 +116,6 @@ public class Minimap extends Pane {
 
         double scaleX = MAX_SIZE / (double) mapPixelWidth;
         double scaleY = MAX_SIZE / (double) mapPixelHeight;
-
         scaleFactor = Math.min(1.0, Math.min(scaleX, scaleY));
     }
 
@@ -265,7 +265,6 @@ public class Minimap extends Pane {
 
         int x = (int) (event.getX() / tileSize);
         int y = (int) (event.getY() / tileSize);
-
         x = Math.max(0, Math.min(x, gameMap.getWidth() - 1));
         y = Math.max(0, Math.min(y, gameMap.getHeight() - 1));
 

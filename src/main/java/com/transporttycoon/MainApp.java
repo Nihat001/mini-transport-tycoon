@@ -203,6 +203,7 @@ public class MainApp extends Application {
         minimap.setVehicles(gameMap.getGarages().stream()
                 .flatMap(g -> g.getStoredVehicles().stream())
                 .collect(Collectors.toList()));
+        minimap.setViewPort(0, 0, Math.min(20, gameMap.getWidth()), Math.min(15, gameMap.getHeight()));
         minimap.setOnMinimapClick((x, y) -> {
             // Center the main map view on clicked location
             mapView.setSelectedTile(x, y);
