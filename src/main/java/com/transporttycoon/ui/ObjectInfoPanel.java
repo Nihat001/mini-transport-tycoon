@@ -195,24 +195,83 @@ public class ObjectInfoPanel extends VBox {
 
     /**
      * Updates the status message displayed in the panel.
+     * Displays a clean, user-friendly status with subtle styling.
      *
      * @param status the status message to display
      */
     public void setStatus(String status) {
-        statusLabel.setText(status);
+        if (status == null || status.trim().isEmpty()) {
+            statusLabel.setText("Ready");
+            statusLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #666666; -fx-font-style: italic;");
+        } else {
+            statusLabel.setText(status);
+            statusLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #0066cc; -fx-font-weight: normal;");
+        }
     }
 
     /**
      * Updates the error message displayed in the panel.
+     * Displays errors with clear visual indication and helpful formatting.
      *
      * @param error the error message to display, or null/empty to clear
      */
     public void setError(String error) {
         if (error == null || error.trim().isEmpty()) {
             errorLabel.setText("");
+            errorLabel.setStyle("-fx-text-fill: #cc0000; -fx-font-size: 12px;");
         } else {
-            errorLabel.setText("Error: " + error);
+            // Format error message to be more user-friendly
+            String formattedError = formatErrorMessage(error);
+            errorLabel.setText("⚠ " + formattedError);
+            errorLabel.setStyle("-fx-text-fill: #cc0000; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-color: #ffeeee; -fx-padding: 4px; -fx-background-radius: 3px;");
         }
+    }
+
+    /**
+     * Displays a success message with positive visual feedback.
+     *
+     * @param message the success message to display
+     */
+    public void setSuccess(String message) {
+        if (message == null || message.trim().isEmpty()) {
+            errorLabel.setText("");
+        } else {
+            errorLabel.setText("✓ " + message);
+            errorLabel.setStyle("-fx-text-fill: #009900; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-color: #eeffee; -fx-padding: 4px; -fx-background-radius: 3px;");
+        }
+    }
+
+    /**
+     * Clears all messages (status, error, success).
+     */
+    public void clearMessages() {
+        setStatus("");
+        setError("");
+    }
+
+    /**
+     * Formats error messages to be more user-friendly.
+     */
+    private String formatErrorMessage(String error) {
+        if (error == null) return "";
+
+        // Make common error messages more friendly
+        String lower = error.toLowerCase();
+
+        if (lower.contains("not enough money")) {
+            return "Insufficient funds: " + error;
+        }
+        if (lower.contains("cannot build") || lower.contains("cannot place")) {
+            return "Construction not possible: " + error;
+        }
+        if (lower.contains("full")) {
+            return "Capacity limit reached: " + error;
+        }
+        if (lower.contains("not found")) {
+            return "Item not found: " + error;
+        }
+
+        return error;
     }
 
     /**

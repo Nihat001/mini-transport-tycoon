@@ -390,8 +390,7 @@ public class MainApp extends Application {
                 gameMap.buildRoad(x, y);
                 mapView.refresh();
                 refreshMoneyLabel.run();
-                infoPanel.setError("");
-                infoPanel.setStatus("Built road at " + x + "," + y
+                infoPanel.setSuccess("Built road at " + x + "," + y
                         + " (-$" + (long) Math.ceil(actualRoadCost) + ")");
                 return;
             }
@@ -416,13 +415,11 @@ public class MainApp extends Application {
                 mapView.setGarages(gameMap.getGarages());
                 mapView.syncVehiclesFromGarages();
                 refreshMoneyLabel.run();
-                infoPanel.setError("");
-                infoPanel.setStatus("Placed garage at " + x + "," + y
+                infoPanel.setSuccess("Placed garage at " + x + "," + y
                     + " (-$" + (long) Math.ceil(actualGarageCost) + ")");
             }
         });
 
-        root.setTop(topLayout);
         root.setLeft(toolBar);
         root.setCenter(mapView);
         root.setRight(infoPanel);
