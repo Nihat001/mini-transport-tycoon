@@ -44,6 +44,7 @@ import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.Minimap;
 import com.transporttycoon.ui.ObjectInfoPanel;
 import com.transporttycoon.ui.SaveGameDialog;
+import com.transporttycoon.ui.UIStyles;
 
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -238,8 +239,13 @@ public class MainApp extends Application {
         fileMenu.getItems().addAll(saveMenuItem, loadMenuItem, new javafx.scene.control.SeparatorMenuItem(), exitMenuItem);
         menuBar.getMenus().add(fileMenu);
 
-        Button simulationButton = new Button("Start Simulation");
-        Label simulationLabel = new Label("Simulation: Paused @ 1x");
+        // Simulation controls with consistent styling (M3-34)
+        Button simulationButton = new Button("▶ Start Simulation");
+        simulationButton.setStyle(UIStyles.STYLE_BUTTON_PRIMARY);
+
+        Label simulationLabel = new Label("Paused @ 1x");
+        simulationLabel.setStyle(UIStyles.STYLE_LABEL_MUTED);
+
         ToggleGroup speedGroup = new ToggleGroup();
         ToggleButton speed1xButton = new ToggleButton("1x");
         ToggleButton speed2xButton = new ToggleButton("2x");
@@ -248,16 +254,29 @@ public class MainApp extends Application {
         speed2xButton.setToggleGroup(speedGroup);
         speed4xButton.setToggleGroup(speedGroup);
         speed1xButton.setSelected(true);
-        HBox speedButtons = new HBox(4, speed1xButton, speed2xButton, speed4xButton);
+        HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
 
-        Runnable refreshSimulationLabel = () -> simulationLabel.setText(
-            "Simulation: " + (simulationRunning ? "Running" : "Paused")
-                + " @ " + speedController.getSpeedMultiplier() + "x");
+        Runnable refreshSimulationDisplay = () -> {
+            boolean running = simulationRunning;
+            int speed = speedController.getSpeedMultiplier();
+
+            if (running) {
+                simulationButton.setText("⏸ Pause Simulation");
+                simulationButton.setStyle(UIStyles.STYLE_BUTTON_WARNING);
+                simulationLabel.setText("Running @ " + speed + "x");
+                simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(true));
+            } else {
+                simulationButton.setText("▶ Start Simulation");
+                simulationButton.setStyle(UIStyles.STYLE_BUTTON_PRIMARY);
+                simulationLabel.setText("Paused @ " + speed + "x");
+                simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(false));
+            }
+        };
 
         Runnable refreshSpeedButtonStyles = () -> {
-            speed1xButton.setStyle(speed1xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
-            speed2xButton.setStyle(speed2xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
-            speed4xButton.setStyle(speed4xButton.isSelected() ? "-fx-background-color: lightblue;" : "");
+            speed1xButton.setStyle(speed1xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
+            speed2xButton.setStyle(speed2xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
+            speed4xButton.setStyle(speed4xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
         };
 
         saveMenuItem.setOnAction(e -> {
@@ -293,26 +312,26 @@ public class MainApp extends Application {
         simulationButton.setOnAction(e -> {
             simulationRunning = !simulationRunning;
             simulationButton.setText(simulationRunning ? "Pause Simulation" : "Start Simulation");
-            refreshSimulationLabel.run();
+            refreshSimulationDisplay.run();
         });
 
         speed1xButton.setOnAction(e -> {
             int multiplier = 1;
             speedController.setSpeedMultiplier(multiplier);
             refreshSpeedButtonStyles.run();
-            refreshSimulationLabel.run();
+            refreshSimulationDisplay.run();
         });
         speed2xButton.setOnAction(e -> {
             int multiplier = 2;
             speedController.setSpeedMultiplier(multiplier);
             refreshSpeedButtonStyles.run();
-            refreshSimulationLabel.run();
+            refreshSimulationDisplay.run();
         });
         speed4xButton.setOnAction(e -> {
             int multiplier = 4;
             speedController.setSpeedMultiplier(multiplier);
             refreshSpeedButtonStyles.run();
-            refreshSimulationLabel.run();
+            refreshSimulationDisplay.run();
         });
         refreshSpeedButtonStyles.run();
 

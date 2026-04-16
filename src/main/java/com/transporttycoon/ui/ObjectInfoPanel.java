@@ -39,22 +39,22 @@ public class ObjectInfoPanel extends VBox {
      * Creates a new object info panel with default styling.
      */
     public ObjectInfoPanel() {
-        setPadding(new Insets(10));
-        setSpacing(8);
-        setStyle("-fx-border-color: gray; -fx-background-color: #ffffff;");
+        setPadding(new Insets(UIStyles.PADDING_LARGE));
+        setSpacing(UIStyles.SPACING_NORMAL);
+        setStyle(UIStyles.STYLE_PANEL);
         setPrefWidth(250);
 
         titleLabel = new Label("Object Info");
-        titleLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+        titleLabel.setStyle(UIStyles.STYLE_TITLE_BOLD);
 
         detailsLabel = new Label("Select a tile or object to view details...");
         detailsLabel.setWrapText(true);
 
         statusLabel = new Label("Mode: SELECT");
-        statusLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #666666;");
+        statusLabel.setStyle(UIStyles.STYLE_LABEL_MUTED);
 
         errorLabel = new Label();
-        errorLabel.setStyle("-fx-text-fill: #cc0000;");
+        errorLabel.setStyle(UIStyles.STYLE_ERROR);
 
         getChildren().addAll(titleLabel, statusLabel, errorLabel, detailsLabel);
     }
@@ -285,10 +285,10 @@ public class ObjectInfoPanel extends VBox {
     public void setStatus(String status) {
         if (status == null || status.trim().isEmpty()) {
             statusLabel.setText("Ready");
-            statusLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #666666; -fx-font-style: italic;");
+            statusLabel.setStyle("-fx-font-size: " + UIStyles.FONT_SIZE_NORMAL + "; -fx-text-fill: " + UIStyles.TEXT_SECONDARY + "; -fx-font-style: italic;");
         } else {
             statusLabel.setText(status);
-            statusLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #0066cc; -fx-font-weight: normal;");
+            statusLabel.setStyle(UIStyles.STYLE_STATUS);
         }
     }
 
@@ -301,12 +301,12 @@ public class ObjectInfoPanel extends VBox {
     public void setError(String error) {
         if (error == null || error.trim().isEmpty()) {
             errorLabel.setText("");
-            errorLabel.setStyle("-fx-text-fill: #cc0000; -fx-font-size: 12px;");
+            errorLabel.setStyle(UIStyles.STYLE_ERROR);
         } else {
             // Format error message to be more user-friendly
             String formattedError = formatErrorMessage(error);
             errorLabel.setText("⚠ " + formattedError);
-            errorLabel.setStyle("-fx-text-fill: #cc0000; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-color: #ffeeee; -fx-padding: 4px; -fx-background-radius: 3px;");
+            errorLabel.setStyle(UIStyles.STYLE_ERROR_HIGHLIGHT);
         }
     }
 
@@ -320,7 +320,7 @@ public class ObjectInfoPanel extends VBox {
             errorLabel.setText("");
         } else {
             errorLabel.setText("✓ " + message);
-            errorLabel.setStyle("-fx-text-fill: #009900; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-color: #eeffee; -fx-padding: 4px; -fx-background-radius: 3px;");
+            errorLabel.setStyle(UIStyles.STYLE_SUCCESS_HIGHLIGHT);
         }
     }
 
