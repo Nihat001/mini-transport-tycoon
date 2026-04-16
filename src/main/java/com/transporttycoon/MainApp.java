@@ -208,11 +208,48 @@ public class MainApp extends Application {
         minimap.setVehicles(gameMap.getGarages().stream()
                 .flatMap(g -> g.getStoredVehicles().stream())
                 .collect(Collectors.toList()));
-        minimap.setViewPort(0, 0, Math.min(20, gameMap.getWidth()), Math.min(15, gameMap.getHeight()));
+
+        Runnable refreshMinimapViewport = () -> {
+            MapView.ViewportTileBounds viewport = mapView.getViewportTileBounds();
+            minimap.setViewPort(viewport.x(), viewport.y(), viewport.width(), viewport.height());
+        };
+
         minimap.setOnMinimapClick((x, y) -> {
-            // Center the main map view on clicked location
+            mapView.centerOnTile(x + 0.5, y + 0.5);
             mapView.setSelectedTile(x, y);
-            infoPanel.setStatus("Navigated to (" + x + ", " + y + ") via minimap");
+            refreshMinimapViewport.run();
+            if (infoPanel != null) {
+                infoPanel.setStatus("Navigated to (" + x + ", " + y + ") via minimap");
+            }
+        });
+
+        final double[] lastPanDragX = new double[] {Double.NaN};
+        final double[] lastPanDragY = new double[] {Double.NaN};
+        mapView.setOnMousePressed(e -> {
+            if (e.isSecondaryButtonDown() || e.isMiddleButtonDown()) {
+                lastPanDragX[0] = e.getSceneX();
+                lastPanDragY[0] = e.getSceneY();
+                mapView.requestFocus();
+                e.consume();
+            }
+        });
+        mapView.setOnMouseDragged(e -> {
+            if (Double.isNaN(lastPanDragX[0]) || !(e.isSecondaryButtonDown() || e.isMiddleButtonDown())) {
+                return;
+            }
+
+            double deltaX = e.getSceneX() - lastPanDragX[0];
+            double deltaY = e.getSceneY() - lastPanDragY[0];
+            lastPanDragX[0] = e.getSceneX();
+            lastPanDragY[0] = e.getSceneY();
+
+            mapView.panBy(deltaX, deltaY);
+            refreshMinimapViewport.run();
+            e.consume();
+        });
+        mapView.setOnMouseReleased(e -> {
+            lastPanDragX[0] = Double.NaN;
+            lastPanDragY[0] = Double.NaN;
         });
 
         mapView.setOnVehicleClick(vehicle -> {
@@ -602,12 +639,17 @@ public class MainApp extends Application {
         VBox rightPanel = new VBox(10);
         rightPanel.setPadding(new Insets(10));
         rightPanel.setStyle("-fx-background-color: #f5f5f5;");
+        rightPanel.setPrefWidth(300);
+        rightPanel.setMinWidth(280);
         rightPanel.getChildren().addAll(infoPanel, minimap);
 
         root.setTop(topLayout);
         root.setLeft(toolBar);
         root.setCenter(mapView);
         root.setRight(rightPanel);
+
+        mapView.widthProperty().addListener((obs, oldVal, newVal) -> refreshMinimapViewport.run());
+        mapView.heightProperty().addListener((obs, oldVal, newVal) -> refreshMinimapViewport.run());
 
         SimulationEngine simulationEngine = new SimulationEngine();
         BankruptcyUpdater bankruptcyUpdater = new BankruptcyUpdater(player, triggerGameOver);
@@ -635,9 +677,37 @@ public class MainApp extends Application {
         simulationEngine.start();
 
         refreshEconomyPanel.run();
+        refreshMinimapViewport.run();
         checkBankruptcy.run();
 
-        return new Scene(root, 1200, 700);
+        Scene scene = new Scene(root, 1200, 700);
+        scene.setOnKeyPressed(e -> {
+            if (gameOver.get()) {
+                return;
+            }
+
+            final double keyPanStep = 48.0;
+            boolean handled = true;
+            switch (e.getCode()) {
+                case W, UP -> mapView.panBy(0.0, keyPanStep);
+                case S, DOWN -> mapView.panBy(0.0, -keyPanStep);
+                case A, LEFT -> mapView.panBy(keyPanStep, 0.0);
+                case D, RIGHT -> mapView.panBy(-keyPanStep, 0.0);
+                default -> handled = false;
+            }
+
+            if (handled) {
+                refreshMinimapViewport.run();
+                e.consume();
+            }
+        });
+
+        Platform.runLater(() -> {
+            mapView.requestFocus();
+            refreshMinimapViewport.run();
+        });
+
+        return scene;
     }
 
     private Optional<String> promptSaveName(Stage stage, String title, String headerText) {
