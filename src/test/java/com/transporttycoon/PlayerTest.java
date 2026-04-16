@@ -4,6 +4,7 @@ import com.transporttycoon.model.player.Player;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -42,5 +43,13 @@ public class PlayerTest {
         Player player = new Player(100);
 
         assertFalse(player.isBankrupt());
+    }
+
+    @Test
+    void playerShouldBeBankruptWhenBalanceIsZero() {
+        Player player = new Player(1);
+        player.spendMoney(1);
+
+        assertTrue(player.isBankrupt());
     }
 }
