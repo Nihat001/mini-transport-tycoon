@@ -78,7 +78,8 @@ public class GaragePane extends VBox {
         vehiclesTitle.setStyle("-fx-font-weight: bold;");
 
         vehicleListView = new ListView<>();
-        vehicleListView.setPrefHeight(160);
+        vehicleListView.setPrefHeight(280);
+        vehicleListView.setStyle("-fx-font-family: monospace; -fx-font-size: 11px;");
         refreshVehicleList();
 
         Button newVehicleBtn = new Button("New Vehicle");
@@ -116,14 +117,52 @@ public class GaragePane extends VBox {
 
     private void refreshVehicleList() {
         List<String> items = garage.getStoredVehicles().stream()
-                .map(v -> {
-                    String routeInfo = v.getAssignedRoute() != null
-                            ? "Route: " + v.getAssignedRoute().getName()
-                            : "No route";
-                    return v.getId() + "  [" + v.getStatus() + "]  " + routeInfo;
-                })
+                .map(this::formatVehicleDisplay)
                 .collect(Collectors.toList());
         vehicleListView.getItems().setAll(items);
+    }
+
+    private String formatVehicleDisplay(Vehicle v) {
+        StringBuilder sb = new StringBuilder();
+
+        // Header: ID and Type
+        sb.append(v.getId()).append(" (").append(v.getType()).append(")\n");
+
+        // Status and Load
+        sb.append("  Status: ").append(v.getStatus());
+        sb.append("  |  Load: ").append(v.getCurrentLoad()).append("/").append(v.getCapacity());
+        if (v.isFull()) {
+            sb.append(" [FULL]");
+        } else if (v.isEmpty()) {
+            sb.append(" [empty]");
+        } else {
+            int pct = (int) (100.0 * v.getCurrentLoad() / v.getCapacity());
+            sb.append(" (").append(pct).append("%)");
+        }
+
+        // Position
+        sb.append("\n  Pos: (").append(String.format("%.1f", v.getPositionX()))
+          .append(", ").append(String.format("%.1f", v.getPositionY())).append(")");
+
+        // Route info
+        if (v.getAssignedRoute() != null) {
+            sb.append("  |  Route: ").append(v.getAssignedRoute().getName());
+            sb.append("\n  Next: Stop #").append(v.getVehicleStopIndex() + 1)
+              .append("/").append(v.getAssignedRoute().getStopCount());
+
+            if (v.getDwellTimeRemaining() > 0) {
+                sb.append("  [Waiting: ").append(String.format("%.1f", v.getDwellTimeRemaining())).append("s]");
+            } else if (v.hasActivePath()) {
+                sb.append("  [Moving]");
+            }
+        } else {
+            sb.append("\n  Route: Not assigned");
+        }
+
+        // Maintenance cost
+        sb.append("\n  Maint: $").append(String.format("%.1f", v.getMaintenanceCost())).append("/unit");
+
+        return sb.toString();
     }
 
     private void updateCapacityLabel() {
