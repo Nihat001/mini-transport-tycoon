@@ -178,16 +178,43 @@ public class ObjectInfoPanel extends VBox {
         info.append("Vehicle Information\n");
         info.append("ID: ").append(vehicle.getId()).append("\n");
         info.append("Type: ").append(vehicle.getType()).append("\n");
-        info.append("Status: ").append(vehicle.getStatus()).append("\n");
+        info.append("Status: ").append(vehicle.getStatus()).append("\n\n");
+
         info.append("Position: (").append(String.format("%.1f", vehicle.getPositionX()))
              .append(", ").append(String.format("%.1f", vehicle.getPositionY())).append(")\n");
-        info.append("Capacity: ").append(vehicle.getCurrentLoad()).append("/").append(vehicle.getCapacity()).append("\n");
         info.append("Speed: ").append(String.format("%.1f", vehicle.getSpeed())).append(" tiles/sec\n");
+        info.append("Load: ").append(vehicle.getCurrentLoad()).append("/").append(vehicle.getCapacity());
+        if (vehicle.isFull()) {
+            info.append(" (Full)");
+        } else if (vehicle.isEmpty()) {
+            info.append(" (Empty)");
+        } else {
+            int pct = (int) (100.0 * vehicle.getCurrentLoad() / vehicle.getCapacity());
+            info.append(" (").append(pct).append("%)");
+        }
+        info.append("\n");
+        info.append("Maintenance: $").append(String.format("%.1f", vehicle.getMaintenanceCost())).append("/time unit\n\n");
 
         if (vehicle.getAssignedRoute() != null) {
             info.append("Route: ").append(vehicle.getAssignedRoute().getName()).append("\n");
+            info.append("Stops: ").append(vehicle.getAssignedRoute().getStopCount()).append(" total\n");
+            info.append("Heading to stop #").append(vehicle.getVehicleStopIndex() + 1).append("\n");
+
+            String direction = vehicle.getRouteDirection() > 0 ? "Forward" : "Backward";
+            if (vehicle.getAssignedRoute().isCircular()) {
+                direction = "Circular";
+            }
+            info.append("Direction: ").append(direction).append("\n");
+
+            if (vehicle.getDwellTimeRemaining() > 0) {
+                info.append("Waiting: ").append(String.format("%.1f", vehicle.getDwellTimeRemaining())).append(" sec remaining\n");
+            }
+
+            if (vehicle.hasActivePath()) {
+                info.append("Moving: Yes (path active)\n");
+            }
         } else {
-            info.append("Route: None\n");
+            info.append("Route: None assigned\n");
         }
 
         detailsLabel.setText(info.toString());
