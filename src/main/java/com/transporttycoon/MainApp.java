@@ -332,6 +332,20 @@ public class MainApp extends Application {
                 infoPanel.showTileInfo(selectedTile, gameMap);
                 infoPanel.setError("");
 
+                // Check if there's a city at this position
+                boolean cityFound = false;
+                for (City city : gameMap.getCities()) {
+                    if (city.contains(x, y)) {
+                        infoPanel.showCityInfo(city);
+                        cityFound = true;
+                        break;
+                    }
+                }
+
+                if (cityFound) {
+                    return;
+                }
+
                 // Check if there's a garage at this position
                 boolean garageFound = false;
                 for (Garage garage : gameMap.getGarages()) {
