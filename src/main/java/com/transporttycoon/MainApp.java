@@ -203,10 +203,9 @@ public class MainApp extends Application {
         minimap.setVehicles(gameMap.getGarages().stream()
                 .flatMap(g -> g.getStoredVehicles().stream())
                 .collect(Collectors.toList()));
-        // Set initial viewport (can be updated based on scroll position)
         minimap.setViewPort(0, 0, Math.min(20, gameMap.getWidth()), Math.min(15, gameMap.getHeight()));
         minimap.setOnMinimapClick((x, y) -> {
-            // Navigate to clicked location on main map
+            // Center the main map view on clicked location
             mapView.setSelectedTile(x, y);
             infoPanel.setStatus("Navigated to (" + x + ", " + y + ") via minimap");
         });
@@ -475,7 +474,7 @@ public class MainApp extends Application {
             economyUpdater.accept(scaledDeltaSeconds);
             movementUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
-            // Update minimap with current vehicle positions (M3-32)
+            // Update minimap with current vehicle positions
             minimap.setVehicles(gameMap.getGarages().stream()
                     .flatMap(g -> g.getStoredVehicles().stream())
                     .collect(Collectors.toList()));

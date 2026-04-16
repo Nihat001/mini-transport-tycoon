@@ -32,7 +32,6 @@ public class MapGenerator {
     private static final int NOISE_SCALE = 10;
     private static final int OCTAVES = 3;
     
-    private final Random random;
     private final long seed;
     
     /**
@@ -42,7 +41,6 @@ public class MapGenerator {
      */
     public MapGenerator(long seed) {
         this.seed = seed;
-        this.random = new Random(seed);
     }
     
     /**
