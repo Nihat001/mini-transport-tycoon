@@ -39,11 +39,6 @@ public class MapView extends Pane {
     private int selectedTileY = -1;
     private boolean selectionActive = false;
 
-    // Selection highlighting
-    private int selectedTileX = -1;
-    private int selectedTileY = -1;
-    private boolean selectionActive = false;
-
     /**
      * Creates a new map view with no map loaded.
      */
