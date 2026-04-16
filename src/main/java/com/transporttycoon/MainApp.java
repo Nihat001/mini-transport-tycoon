@@ -197,6 +197,11 @@ public class MainApp extends Application {
         mapView.setGarages(gameMap.getGarages());
         mapView.syncVehiclesFromGarages();
 
+        mapView.setOnVehicleClick(vehicle -> {
+            infoPanel.showVehicleInfo(vehicle);
+            infoPanel.setError("");
+        });
+
         DeliveryRewardConnector deliveryRewardConnector = new DeliveryRewardConnector(
             player,
             new DeliveryIncomeCalculator(),
