@@ -8,15 +8,17 @@ import com.transporttycoon.model.player.Player;
 public class ConstructionCostManager {
     public static final double DEFAULT_ROAD_COST = 100.0;
     public static final double DEFAULT_GARAGE_COST = 1000.0;
+    public static final double DEFAULT_STOP_COST = 500.0;
 
     private double roadConstructionCost;
     private double garageConstructionCost;
+    private double stopConstructionCost;
 
     /**
      * Creates a manager with default construction costs.
      */
     public ConstructionCostManager() {
-        this(DEFAULT_ROAD_COST, DEFAULT_GARAGE_COST);
+        this(DEFAULT_ROAD_COST, DEFAULT_GARAGE_COST, DEFAULT_STOP_COST);
     }
 
     /**
@@ -24,10 +26,12 @@ public class ConstructionCostManager {
      *
      * @param roadConstructionCost road build cost
      * @param garageConstructionCost garage build cost
+     * @param stopConstructionCost stop build cost
      */
-    public ConstructionCostManager(double roadConstructionCost, double garageConstructionCost) {
+    public ConstructionCostManager(double roadConstructionCost, double garageConstructionCost, double stopConstructionCost) {
         setRoadConstructionCost(roadConstructionCost);
         setGarageConstructionCost(garageConstructionCost);
+        setStopConstructionCost(stopConstructionCost);
     }
 
     public double getRoadConstructionCost() {
@@ -50,6 +54,17 @@ public class ConstructionCostManager {
             throw new IllegalArgumentException("Garage construction cost cannot be negative");
         }
         this.garageConstructionCost = garageConstructionCost;
+    }
+
+    public double getStopConstructionCost() {
+        return stopConstructionCost;
+    }
+
+    public void setStopConstructionCost(double stopConstructionCost) {
+        if (stopConstructionCost < 0) {
+            throw new IllegalArgumentException("Stop construction cost cannot be negative");
+        }
+        this.stopConstructionCost = stopConstructionCost;
     }
 
     public boolean canAffordRoad(Player player) {
@@ -98,6 +113,29 @@ public class ConstructionCostManager {
         return true;
     }
 
+    public boolean canAffordStop(Player player) {
+        return canAffordStop(player, 1.0);
+    }
+
+    public boolean canAffordStop(Player player, double terrainCostModifier) {
+        validatePlayer(player);
+        return player.getMoney() >= calculateStopConstructionCost(terrainCostModifier);
+    }
+
+    public boolean chargeStopConstruction(Player player) {
+        return chargeStopConstruction(player, 1.0);
+    }
+
+    public boolean chargeStopConstruction(Player player, double terrainCostModifier) {
+        validatePlayer(player);
+        double actualCost = calculateStopConstructionCost(terrainCostModifier);
+        if (player.getMoney() < actualCost) {
+            return false;
+        }
+        player.spendMoney(actualCost);
+        return true;
+    }
+
     public double calculateRoadConstructionCost(double terrainCostModifier) {
         validateTerrainModifier(terrainCostModifier);
         return roadConstructionCost * terrainCostModifier;
@@ -106,6 +144,11 @@ public class ConstructionCostManager {
     public double calculateGarageConstructionCost(double terrainCostModifier) {
         validateTerrainModifier(terrainCostModifier);
         return garageConstructionCost * terrainCostModifier;
+    }
+
+    public double calculateStopConstructionCost(double terrainCostModifier) {
+        validateTerrainModifier(terrainCostModifier);
+        return stopConstructionCost * terrainCostModifier;
     }
 
     private void validatePlayer(Player player) {

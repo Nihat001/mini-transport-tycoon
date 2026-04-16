@@ -12,7 +12,7 @@ class ConstructionCostManagerTest {
 
     @Test
     void chargeRoadConstructionShouldDeductMoneyWhenAffordable() {
-        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0);
+        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0, 500.0);
         Player player = new Player(500.0);
 
         boolean success = manager.chargeRoadConstruction(player);
@@ -23,7 +23,7 @@ class ConstructionCostManagerTest {
 
     @Test
     void chargeGarageConstructionShouldFailWhenFundsAreInsufficient() {
-        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0);
+        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0, 500.0);
         Player player = new Player(450.0);
 
         boolean success = manager.chargeGarageConstruction(player);
@@ -34,7 +34,7 @@ class ConstructionCostManagerTest {
 
     @Test
     void chargeRoadConstructionShouldApplyTerrainModifier() {
-        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0);
+        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0, 500.0);
         Player player = new Player(500.0);
 
         boolean success = manager.chargeRoadConstruction(player, 1.5);
@@ -45,7 +45,7 @@ class ConstructionCostManagerTest {
 
     @Test
     void canAffordGarageShouldConsiderTerrainModifier() {
-        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0);
+        ConstructionCostManager manager = new ConstructionCostManager(120.0, 900.0, 500.0);
         Player player = new Player(1000.0);
 
         assertFalse(manager.canAffordGarage(player, 1.5));
@@ -68,7 +68,9 @@ class ConstructionCostManagerTest {
 
         assertThrows(IllegalArgumentException.class, () -> manager.setRoadConstructionCost(-1.0));
         assertThrows(IllegalArgumentException.class, () -> manager.setGarageConstructionCost(-1.0));
+        assertThrows(IllegalArgumentException.class, () -> manager.setStopConstructionCost(-1.0));
         assertThrows(IllegalArgumentException.class, () -> manager.calculateRoadConstructionCost(0.0));
         assertThrows(IllegalArgumentException.class, () -> manager.calculateGarageConstructionCost(-1.0));
+        assertThrows(IllegalArgumentException.class, () -> manager.calculateStopConstructionCost(-1.0));
     }
 }

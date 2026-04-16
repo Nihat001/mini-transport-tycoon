@@ -276,8 +276,19 @@ public class GaragePane extends VBox {
             }
         }
 
+        // Add player-built stops as stop candidates
+        for (Stop stop : gameMap.getStops()) {
+            stopCandidates.add(new StopCandidate(
+                stop.getName(),
+                stop.getPositionX(),
+                stop.getPositionY(),
+                stop.getType(),
+                "Stop"
+            ));
+        }
+
         if (stopCandidates.size() < 2) {
-            messageLabel.setText("Need at least 2 locations (garage, city, or facility) to create a route.");
+            messageLabel.setText("Need at least 2 locations (garage, city, facility, or stop) to create a route.");
             return;
         }
 
