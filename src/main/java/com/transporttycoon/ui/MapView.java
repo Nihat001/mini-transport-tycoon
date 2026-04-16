@@ -34,6 +34,11 @@ public class MapView extends Pane {
     private BiConsumer<Integer, Integer> tileClickHandler;
     private Consumer<Vehicle> vehicleClickHandler;
 
+    // Selection highlighting
+    private int selectedTileX = -1;
+    private int selectedTileY = -1;
+    private boolean selectionActive = false;
+
     /**
      * Creates a new map view with no map loaded.
      */
@@ -123,6 +128,29 @@ public class MapView extends Pane {
      * Refreshes the map rendering.
      */
     public void refresh() {
+        requestRender();
+    }
+
+    /**
+     * Sets the currently selected tile for highlighting.
+     *
+     * @param x the x coordinate of the selected tile
+     * @param y the y coordinate of the selected tile
+     */
+    public void setSelectedTile(int x, int y) {
+        this.selectedTileX = x;
+        this.selectedTileY = y;
+        this.selectionActive = true;
+        requestRender();
+    }
+
+    /**
+     * Clears the current tile selection highlight.
+     */
+    public void clearSelection() {
+        this.selectionActive = false;
+        this.selectedTileX = -1;
+        this.selectedTileY = -1;
         requestRender();
     }
 
@@ -263,6 +291,34 @@ public class MapView extends Pane {
 
                 getChildren().add(vehicleShape);
             }
+        }
+
+        // Draw selection highlight on top of everything
+        if (selectionActive && selectedTileX >= 0 && selectedTileY >= 0) {
+            Rectangle highlight = new Rectangle(
+                    selectedTileX * TILE_SIZE,
+                    selectedTileY * TILE_SIZE,
+                    TILE_SIZE,
+                    TILE_SIZE
+            );
+            highlight.setFill(Color.TRANSPARENT);
+            highlight.setStroke(Color.YELLOW);
+            highlight.setStrokeWidth(3);
+            highlight.setOpacity(0.8);
+            getChildren().add(highlight);
+
+            // Add a second inner highlight for better visibility
+            Rectangle innerHighlight = new Rectangle(
+                    selectedTileX * TILE_SIZE + 2,
+                    selectedTileY * TILE_SIZE + 2,
+                    TILE_SIZE - 4,
+                    TILE_SIZE - 4
+            );
+            innerHighlight.setFill(Color.TRANSPARENT);
+            innerHighlight.setStroke(Color.WHITE);
+            innerHighlight.setStrokeWidth(1);
+            innerHighlight.setOpacity(0.9);
+            getChildren().add(innerHighlight);
         }
     }
 

@@ -332,6 +332,9 @@ public class MainApp extends Application {
 
         mapView.setOnTileClick((x, y) -> {
             if (currentTool == BuildTool.SELECT) {
+                // Highlight the selected tile
+                mapView.setSelectedTile(x, y);
+
                 // Show information about the selected tile
                 Tile selectedTile = gameMap.getTile(x, y);
                 infoPanel.showTileInfo(selectedTile, gameMap);
