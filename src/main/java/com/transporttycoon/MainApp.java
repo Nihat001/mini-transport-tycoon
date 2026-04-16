@@ -473,6 +473,7 @@ public class MainApp extends Application {
             economyUpdater.accept(scaledDeltaSeconds);
             movementUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
+            // Update minimap with current vehicle positions
             minimap.setVehicles(gameMap.getGarages().stream()
                     .flatMap(g -> g.getStoredVehicles().stream())
                     .collect(Collectors.toList()));

@@ -7,6 +7,7 @@ import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.model.vehicle.Vehicle;
+import com.transporttycoon.model.vehicle.VehicleType;
 import javafx.application.Platform;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
@@ -21,7 +22,8 @@ import java.util.function.BiConsumer;
  * Mini-map component showing an overview of the entire game world.
  *
  * <p>This panel displays a scaled-down version of the map with simplified
- * rendering for quick navigation and situational awareness.</p>
+ * rendering showing terrain, roads, cities, facilities, garages, and vehicles
+ * for quick navigation and situational awareness.</p>
  */
 public class Minimap extends Pane {
 
@@ -104,7 +106,9 @@ public class Minimap extends Pane {
     }
 
     private void calculateScaleFactor() {
-        if (gameMap == null) return;
+        if (gameMap == null) {
+            return;
+        }
 
         int mapPixelWidth = gameMap.getWidth() * MINI_TILE_SIZE;
         int mapPixelHeight = gameMap.getHeight() * MINI_TILE_SIZE;
@@ -132,7 +136,16 @@ public class Minimap extends Pane {
 
         int tileSize = (int) Math.max(1, MINI_TILE_SIZE * scaleFactor);
 
-        // Render terrain
+        renderTerrain(tileSize);
+        renderRoads(tileSize);
+        renderLocations(tileSize);
+        renderVehicles(tileSize);
+        renderViewport(tileSize);
+
+        setOnMouseClicked(this::handleMinimapClick);
+    }
+
+    private void renderTerrain(int tileSize) {
         for (int y = 0; y < gameMap.getHeight(); y++) {
             for (int x = 0; x < gameMap.getWidth(); x++) {
                 Tile tile = gameMap.getTile(x, y);
@@ -144,8 +157,9 @@ public class Minimap extends Pane {
                 }
             }
         }
+    }
 
-        // Render roads
+    private void renderRoads(int tileSize) {
         for (int y = 0; y < gameMap.getHeight(); y++) {
             for (int x = 0; x < gameMap.getWidth(); x++) {
                 if (gameMap.hasRoad(x, y)) {
@@ -160,8 +174,9 @@ public class Minimap extends Pane {
                 }
             }
         }
+    }
 
-        // Render cities
+    private void renderLocations(int tileSize) {
         if (gameMap.getCities() != null) {
             for (City city : gameMap.getCities()) {
                 Rectangle cityRect = new Rectangle(
@@ -176,7 +191,6 @@ public class Minimap extends Pane {
             }
         }
 
-        // Render facilities
         if (gameMap.getFacilities() != null) {
             for (IndustrialFacility facility : gameMap.getFacilities()) {
                 Rectangle facilityRect = new Rectangle(
@@ -191,7 +205,6 @@ public class Minimap extends Pane {
             }
         }
 
-        // Render garages
         List<Garage> garages = gameMap.getGarages();
         if (garages != null) {
             for (Garage garage : garages) {
@@ -205,27 +218,32 @@ public class Minimap extends Pane {
                 getChildren().add(garageRect);
             }
         }
+    }
 
-        // Render vehicles
-        if (vehicles != null) {
-            for (Vehicle vehicle : vehicles) {
-                int vx = (int) vehicle.getPositionX();
-                int vy = (int) vehicle.getPositionY();
-
-                Rectangle vehicleRect = new Rectangle(
-                        vx * tileSize,
-                        vy * tileSize,
-                        Math.max(2, tileSize),
-                        Math.max(2, tileSize)
-                );
-                vehicleRect.setFill(Color.GOLD);
-                vehicleRect.setStroke(Color.BLACK);
-                vehicleRect.setStrokeWidth(0.5);
-                getChildren().add(vehicleRect);
-            }
+    private void renderVehicles(int tileSize) {
+        if (vehicles == null) {
+            return;
         }
 
-        // Render viewport rectangle
+        for (Vehicle vehicle : vehicles) {
+            int vx = (int) vehicle.getPositionX();
+            int vy = (int) vehicle.getPositionY();
+
+            Rectangle vehicleRect = new Rectangle(
+                    vx * tileSize,
+                    vy * tileSize,
+                    Math.max(2, tileSize),
+                    Math.max(2, tileSize)
+            );
+
+            vehicleRect.setFill(getVehicleColor(vehicle.getType()));
+            vehicleRect.setStroke(Color.BLACK);
+            vehicleRect.setStrokeWidth(0.5);
+            getChildren().add(vehicleRect);
+        }
+    }
+
+    private void renderViewport(int tileSize) {
         Rectangle viewPortRect = new Rectangle(
                 viewPortX * tileSize,
                 viewPortY * tileSize,
@@ -236,20 +254,18 @@ public class Minimap extends Pane {
         viewPortRect.setStroke(Color.WHITE);
         viewPortRect.setStrokeWidth(2);
         getChildren().add(viewPortRect);
-
-        // Add click handler for navigation
-        setOnMouseClicked(this::handleMinimapClick);
     }
 
     private void handleMinimapClick(MouseEvent event) {
-        if (clickHandler == null || gameMap == null) return;
+        if (clickHandler == null || gameMap == null) {
+            return;
+        }
 
         int tileSize = (int) Math.max(1, MINI_TILE_SIZE * scaleFactor);
 
         int x = (int) (event.getX() / tileSize);
         int y = (int) (event.getY() / tileSize);
 
-        // Clamp to map bounds
         x = Math.max(0, Math.min(x, gameMap.getWidth() - 1));
         y = Math.max(0, Math.min(y, gameMap.getHeight() - 1));
 
@@ -265,13 +281,23 @@ public class Minimap extends Pane {
         };
     }
 
+    private Color getVehicleColor(VehicleType type) {
+        return switch (type) {
+            case BUS -> Color.GOLD;
+            case TRUCK -> Color.DODGERBLUE;
+            default -> Color.GRAY;
+        };
+    }
+
     /**
      * Gets the preferred width for this minimap based on map size.
      *
      * @return preferred width in pixels
      */
     public double getMinimapWidth() {
-        if (gameMap == null) return MAX_SIZE;
+        if (gameMap == null) {
+            return MAX_SIZE;
+        }
         int tileSize = (int) Math.max(1, MINI_TILE_SIZE * scaleFactor);
         return Math.min(MAX_SIZE, gameMap.getWidth() * tileSize + 4);
     }
@@ -282,7 +308,9 @@ public class Minimap extends Pane {
      * @return preferred height in pixels
      */
     public double getMinimapHeight() {
-        if (gameMap == null) return MAX_SIZE;
+        if (gameMap == null) {
+            return MAX_SIZE;
+        }
         int tileSize = (int) Math.max(1, MINI_TILE_SIZE * scaleFactor);
         return Math.min(MAX_SIZE, gameMap.getHeight() * tileSize + 4);
     }
