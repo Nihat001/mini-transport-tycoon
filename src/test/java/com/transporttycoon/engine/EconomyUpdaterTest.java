@@ -49,6 +49,9 @@ class EconomyUpdaterTest {
         updater.accept(1.0);
 
         assertEquals(1050.0, player.getMoney(), 1e-9);
+        assertEquals(150.0, updater.getLastTickIncome(), 1e-9);
+        assertEquals(100.0, updater.getLastTickCosts(), 1e-9);
+        assertEquals(50.0, updater.getLastTickNetChange(), 1e-9);
     }
 
     @Test
@@ -61,6 +64,9 @@ class EconomyUpdaterTest {
         updater.accept(0.0);
 
         assertEquals(500.0, player.getMoney(), 1e-9);
+        assertEquals(0.0, updater.getLastTickIncome(), 1e-9);
+        assertEquals(0.0, updater.getLastTickCosts(), 1e-9);
+        assertEquals(0.0, updater.getLastTickNetChange(), 1e-9);
     }
 
     @Test

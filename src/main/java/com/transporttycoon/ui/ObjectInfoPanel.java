@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import javafx.geometry.Insets;
 import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.VBox;
 
 /**
@@ -34,6 +35,15 @@ public class ObjectInfoPanel extends VBox {
     private Label detailsLabel;
     private Label statusLabel;
     private Label errorLabel;
+    private Label economyLabel;
+    private ToggleButton economyDetailsToggle;
+
+    private double economyBalance;
+    private double economyIncome;
+    private double economyCosts;
+    private double economyNetChange;
+    private boolean economyBankrupt;
+    private boolean economyExpanded;
 
     /**
      * Creates a new object info panel with default styling.
@@ -56,7 +66,23 @@ public class ObjectInfoPanel extends VBox {
         errorLabel = new Label();
         errorLabel.setStyle(UIStyles.STYLE_ERROR);
 
-        getChildren().addAll(titleLabel, statusLabel, errorLabel, detailsLabel);
+        economyExpanded = true;
+        economyDetailsToggle = new ToggleButton();
+        economyDetailsToggle.setSelected(true);
+        economyDetailsToggle.setStyle(UIStyles.STYLE_BUTTON_DEFAULT + " -fx-font-size: " + UIStyles.FONT_SIZE_SMALL + ";");
+        updateEconomyToggleText();
+        economyDetailsToggle.setOnAction(e -> {
+            economyExpanded = economyDetailsToggle.isSelected();
+            updateEconomyToggleText();
+            renderEconomyValues();
+        });
+
+        economyLabel = new Label();
+        economyLabel.setWrapText(true);
+        economyLabel.setStyle(UIStyles.STYLE_LABEL_SMALL + " -fx-text-fill: " + UIStyles.TEXT_SECONDARY + ";");
+        setEconomyValues(0.0, 0.0, 0.0, 0.0, false);
+
+        getChildren().addAll(titleLabel, statusLabel, errorLabel, economyDetailsToggle, economyLabel, detailsLabel);
     }
 
     /**
@@ -325,6 +351,56 @@ public class ObjectInfoPanel extends VBox {
     }
 
     /**
+     * Updates the compact economy summary shown in the info panel.
+     *
+     * @param balance current player balance
+     * @param income last simulated income amount
+     * @param costs last simulated costs amount
+     * @param netChange last simulated net change
+     * @param bankrupt true when the player is bankrupt
+     */
+    public void setEconomyValues(double balance, double income, double costs, double netChange, boolean bankrupt) {
+        economyBalance = balance;
+        economyIncome = income;
+        economyCosts = costs;
+        economyNetChange = netChange;
+        economyBankrupt = bankrupt;
+
+        renderEconomyValues();
+    }
+
+    private void renderEconomyValues() {
+        StringBuilder info = new StringBuilder();
+        info.append("Economy\n");
+        info.append("Balance: $").append((long) Math.floor(Math.max(0.0, economyBalance))).append("\n");
+
+        if (economyExpanded) {
+            info.append("Operating Income: +$").append(String.format("%.1f", Math.max(0.0, economyIncome))).append("/tick\n");
+            info.append("Operating Costs: -$").append(String.format("%.1f", Math.max(0.0, economyCosts))).append("/tick\n");
+            info.append("Operating Net: ").append(formatSignedMoney(economyNetChange)).append("/tick\n");
+            info.append("State: ").append(economyBankrupt ? "BANKRUPT" : "Stable");
+        } else {
+            info.append("Net: ").append(formatSignedMoney(economyNetChange)).append("/tick\n");
+            info.append("State: ").append(economyBankrupt ? "BANKRUPT" : "Stable");
+        }
+
+        economyLabel.setText(info.toString());
+        if (economyBankrupt) {
+            economyLabel.setStyle(UIStyles.STYLE_ERROR);
+        } else {
+            economyLabel.setStyle(UIStyles.STYLE_LABEL_SMALL + " -fx-text-fill: " + UIStyles.TEXT_SECONDARY + ";");
+        }
+    }
+
+    private void updateEconomyToggleText() {
+        if (economyExpanded) {
+            economyDetailsToggle.setText("Economy Details: Expanded");
+        } else {
+            economyDetailsToggle.setText("Economy Details: Compact");
+        }
+    }
+
+    /**
      * Clears all messages (status, error, success).
      */
     public void clearMessages() {
@@ -355,6 +431,11 @@ public class ObjectInfoPanel extends VBox {
         }
 
         return error;
+    }
+
+    private String formatSignedMoney(double value) {
+        String sign = value >= 0.0 ? "+" : "-";
+        return sign + "$" + String.format("%.1f", Math.abs(value));
     }
 
     /**

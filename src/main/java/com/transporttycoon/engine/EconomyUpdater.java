@@ -26,6 +26,7 @@ public class EconomyUpdater implements DoubleConsumer {
     private final Runnable onMoneyChanged;
     private final double maintenancePeriodSeconds;
     private double maintenanceElapsedSeconds;
+    private EconomySnapshot lastSnapshot;
 
     /**
      * Creates a new economy updater.
@@ -68,6 +69,7 @@ public class EconomyUpdater implements DoubleConsumer {
         this.onMoneyChanged = onMoneyChanged;
         this.maintenancePeriodSeconds = maintenancePeriodSeconds;
         this.maintenanceElapsedSeconds = 0.0;
+        this.lastSnapshot = EconomySnapshot.empty();
     }
 
     /**
@@ -109,6 +111,7 @@ public class EconomyUpdater implements DoubleConsumer {
         double totalCosts = calculatePeriodicMaintenanceCost(maintenanceCostPerPeriod, deltaSeconds);
 
         double netChange = totalIncome - totalCosts;
+        lastSnapshot = new EconomySnapshot(totalIncome, totalCosts, netChange);
         boolean moneyChanged = netChange != 0.0;
         applyNetChange(netChange);
 
@@ -166,5 +169,42 @@ public class EconomyUpdater implements DoubleConsumer {
 
     private boolean isMaintenanceActive(Vehicle vehicle) {
         return vehicle.getStatus() != VehicleStatus.IDLE && vehicle.getAssignedRoute() != null;
+    }
+
+    /**
+     * Returns the most recent economy calculation snapshot.
+     */
+    public EconomySnapshot getLastSnapshot() {
+        return lastSnapshot;
+    }
+
+    /**
+     * Convenience getter for latest simulated income value.
+     */
+    public double getLastTickIncome() {
+        return lastSnapshot.income();
+    }
+
+    /**
+     * Convenience getter for latest simulated costs value.
+     */
+    public double getLastTickCosts() {
+        return lastSnapshot.costs();
+    }
+
+    /**
+     * Convenience getter for latest simulated net economy change.
+     */
+    public double getLastTickNetChange() {
+        return lastSnapshot.netChange();
+    }
+
+    /**
+     * Immutable summary of one economy simulation step.
+     */
+    public record EconomySnapshot(double income, double costs, double netChange) {
+        public static EconomySnapshot empty() {
+            return new EconomySnapshot(0.0, 0.0, 0.0);
+        }
     }
 }

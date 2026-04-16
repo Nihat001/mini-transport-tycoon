@@ -237,6 +237,8 @@ public class MainApp extends Application {
             VehicleMovementUpdater.DEFAULT_DWELL_SECONDS,
             deliveryRewardConnector::onStopArrival);
         SimulationSpeedController speedController = new SimulationSpeedController();
+        EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
+        DemandUpdater demandUpdater = new DemandUpdater(gameMap::getCities);
 
         // Create menu bar
         MenuBar menuBar = new MenuBar();
@@ -289,6 +291,18 @@ public class MainApp extends Application {
             }
         };
 
+        Runnable refreshEconomyPanel = () -> {
+            if (infoPanel == null) {
+                return;
+            }
+            Platform.runLater(() -> infoPanel.setEconomyValues(
+                    player.getMoney(),
+                    economyUpdater.getLastTickIncome(),
+                    economyUpdater.getLastTickCosts(),
+                    economyUpdater.getLastTickNetChange(),
+                    player.isBankrupt()));
+        };
+
         Runnable triggerGameOver = () -> {
             if (!gameOver.compareAndSet(false, true)) {
                 return;
@@ -311,6 +325,7 @@ public class MainApp extends Application {
 
                 infoPanel.setError("Game Over: You are bankrupt.");
                 infoPanel.setStatus("Load a save or return to main menu.");
+                refreshEconomyPanel.run();
 
                 showAlert(
                         stage,
@@ -454,6 +469,7 @@ public class MainApp extends Application {
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
         infoPanel = new ObjectInfoPanel();
+        refreshEconomyPanel.run();
 
         mapView.setOnTileClick((x, y) -> {
             if (gameOver.get()) {
@@ -508,6 +524,7 @@ public class MainApp extends Application {
                         GaragePane garagePane = new GaragePane(garage, gameMap, player, () -> {
                             refreshMoneyLabel.run();
                             mapView.syncVehiclesFromGarages();
+                            refreshEconomyPanel.run();
                             checkBankruptcy.run();
                         }, garageStage);
                         garageStage.setScene(new Scene(garagePane, 340, 420));
@@ -541,6 +558,7 @@ public class MainApp extends Application {
                 gameMap.buildRoad(x, y);
                 mapView.refresh();
                 refreshMoneyLabel.run();
+                refreshEconomyPanel.run();
                 checkBankruptcy.run();
                 if (gameOver.get()) {
                     return;
@@ -570,6 +588,7 @@ public class MainApp extends Application {
                 mapView.setGarages(gameMap.getGarages());
                 mapView.syncVehiclesFromGarages();
                 refreshMoneyLabel.run();
+                refreshEconomyPanel.run();
                 checkBankruptcy.run();
                 if (gameOver.get()) {
                     return;
@@ -591,8 +610,6 @@ public class MainApp extends Application {
         root.setRight(rightPanel);
 
         SimulationEngine simulationEngine = new SimulationEngine();
-        EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
-        DemandUpdater demandUpdater = new DemandUpdater(gameMap::getCities);
         BankruptcyUpdater bankruptcyUpdater = new BankruptcyUpdater(player, triggerGameOver);
         simulationEngine.addUpdateListener(deltaSeconds -> {
             if (!simulationRunning || gameOver.get()) {
@@ -607,6 +624,7 @@ public class MainApp extends Application {
             movementUpdater.accept(scaledDeltaSeconds);
             demandUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
+            refreshEconomyPanel.run();
             // Update minimap with current vehicle positions
             minimap.setVehicles(gameMap.getGarages().stream()
                     .flatMap(g -> g.getStoredVehicles().stream())
@@ -616,6 +634,7 @@ public class MainApp extends Application {
         activeSimulationEngine = simulationEngine;
         simulationEngine.start();
 
+        refreshEconomyPanel.run();
         checkBankruptcy.run();
 
         return new Scene(root, 1200, 700);
