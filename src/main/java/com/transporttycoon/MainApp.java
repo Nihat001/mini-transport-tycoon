@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import com.transporttycoon.engine.BankruptcyUpdater;
 import com.transporttycoon.engine.DeliveryRewardConnector;
 import com.transporttycoon.engine.DemandUpdater;
 import com.transporttycoon.engine.EconomyUpdater;
@@ -179,6 +181,7 @@ public class MainApp extends Application {
         stopActiveSimulationEngine();
         currentTool = BuildTool.SELECT;
         simulationRunning = false;
+        AtomicBoolean gameOver = new AtomicBoolean(false);
 
         BorderPane root = new BorderPane();
 
@@ -213,6 +216,9 @@ public class MainApp extends Application {
         });
 
         mapView.setOnVehicleClick(vehicle -> {
+            if (gameOver.get()) {
+                return;
+            }
             infoPanel.showVehicleInfo(vehicle);
             infoPanel.setError("");
         });
@@ -259,6 +265,7 @@ public class MainApp extends Application {
         speed4xButton.setToggleGroup(speedGroup);
         speed1xButton.setSelected(true);
         HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
+        Button[] buildButtons = new Button[3];
 
         // Enhanced simulation status refresh (M3-33)
         Runnable refreshSimulationDisplay = () -> {
@@ -279,6 +286,44 @@ public class MainApp extends Application {
                 simulationStatusIcon.setStyle(UIStyles.getSimulationStatusStyle(false));
                 simulationLabel.setText("Paused @ " + speed + "x");
                 simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(false));
+            }
+        };
+
+        Runnable triggerGameOver = () -> {
+            if (!gameOver.compareAndSet(false, true)) {
+                return;
+            }
+
+            Platform.runLater(() -> {
+                simulationRunning = false;
+                refreshSimulationDisplay.run();
+
+                simulationButton.setDisable(true);
+                speed1xButton.setDisable(true);
+                speed2xButton.setDisable(true);
+                speed4xButton.setDisable(true);
+
+                for (Button buildButton : buildButtons) {
+                    if (buildButton != null) {
+                        buildButton.setDisable(true);
+                    }
+                }
+
+                infoPanel.setError("Game Over: You are bankrupt.");
+                infoPanel.setStatus("Load a save or return to main menu.");
+
+                showAlert(
+                        stage,
+                        Alert.AlertType.WARNING,
+                        "Game Over",
+                        "Bankruptcy",
+                        "Your company has gone bankrupt.\nLoad a save or return to the main menu.");
+            });
+        };
+
+        Runnable checkBankruptcy = () -> {
+            if (player.isBankrupt()) {
+                triggerGameOver.run();
             }
         };
 
@@ -320,6 +365,16 @@ public class MainApp extends Application {
 
         // Simulation button with status feedback (M3-33)
         simulationButton.setOnAction(e -> {
+            if (gameOver.get()) {
+                infoPanel.setError("Game Over: You are bankrupt.");
+                return;
+            }
+
+            checkBankruptcy.run();
+            if (gameOver.get()) {
+                return;
+            }
+
             simulationRunning = !simulationRunning;
             refreshSimulationDisplay.run();
 
@@ -333,6 +388,9 @@ public class MainApp extends Application {
 
         // Speed buttons with status feedback (M3-33)
         speed1xButton.setOnAction(e -> {
+            if (gameOver.get()) {
+                return;
+            }
             speedController.setSpeedMultiplier(1);
             refreshSpeedButtonStyles.run();
             refreshSimulationDisplay.run();
@@ -341,6 +399,9 @@ public class MainApp extends Application {
             }
         });
         speed2xButton.setOnAction(e -> {
+            if (gameOver.get()) {
+                return;
+            }
             speedController.setSpeedMultiplier(2);
             refreshSpeedButtonStyles.run();
             refreshSimulationDisplay.run();
@@ -349,6 +410,9 @@ public class MainApp extends Application {
             }
         });
         speed4xButton.setOnAction(e -> {
+            if (gameOver.get()) {
+                return;
+            }
             speedController.setSpeedMultiplier(4);
             refreshSpeedButtonStyles.run();
             refreshSimulationDisplay.run();
@@ -381,6 +445,10 @@ public class MainApp extends Application {
         garageButton.setText("Build Garage ($" + (long) constructionCostManager.getGarageConstructionCost() + ")");
         garageButton.setOnAction(e -> selectTool(BuildTool.GARAGE, garageButton));
 
+        buildButtons[0] = selectButton;
+        buildButtons[1] = roadButton;
+        buildButtons[2] = garageButton;
+
         VBox toolBar = new VBox(10, selectButton, roadButton, garageButton);
         toolBar.setPadding(new Insets(10));
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
@@ -388,6 +456,11 @@ public class MainApp extends Application {
         infoPanel = new ObjectInfoPanel();
 
         mapView.setOnTileClick((x, y) -> {
+            if (gameOver.get()) {
+                infoPanel.setError("Game Over: You are bankrupt.");
+                return;
+            }
+
             if (currentTool == BuildTool.SELECT) {
                 // Highlight the selected tile
                 mapView.setSelectedTile(x, y);
@@ -435,6 +508,7 @@ public class MainApp extends Application {
                         GaragePane garagePane = new GaragePane(garage, gameMap, player, () -> {
                             refreshMoneyLabel.run();
                             mapView.syncVehiclesFromGarages();
+                            checkBankruptcy.run();
                         }, garageStage);
                         garageStage.setScene(new Scene(garagePane, 340, 420));
                         garageStage.initOwner(stage);
@@ -467,6 +541,10 @@ public class MainApp extends Application {
                 gameMap.buildRoad(x, y);
                 mapView.refresh();
                 refreshMoneyLabel.run();
+                checkBankruptcy.run();
+                if (gameOver.get()) {
+                    return;
+                }
                 infoPanel.setSuccess("Built road at " + x + "," + y
                         + " (-$" + (long) Math.ceil(actualRoadCost) + ")");
                 return;
@@ -492,6 +570,10 @@ public class MainApp extends Application {
                 mapView.setGarages(gameMap.getGarages());
                 mapView.syncVehiclesFromGarages();
                 refreshMoneyLabel.run();
+                checkBankruptcy.run();
+                if (gameOver.get()) {
+                    return;
+                }
                 infoPanel.setSuccess("Placed garage at " + x + "," + y
                     + " (-$" + (long) Math.ceil(actualGarageCost) + ")");
             }
@@ -511,12 +593,17 @@ public class MainApp extends Application {
         SimulationEngine simulationEngine = new SimulationEngine();
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
         DemandUpdater demandUpdater = new DemandUpdater(gameMap::getCities);
+        BankruptcyUpdater bankruptcyUpdater = new BankruptcyUpdater(player, triggerGameOver);
         simulationEngine.addUpdateListener(deltaSeconds -> {
-            if (!simulationRunning) {
+            if (!simulationRunning || gameOver.get()) {
                 return;
             }
             double scaledDeltaSeconds = speedController.scaleDelta(deltaSeconds);
             economyUpdater.accept(scaledDeltaSeconds);
+            bankruptcyUpdater.accept(scaledDeltaSeconds);
+            if (gameOver.get()) {
+                return;
+            }
             movementUpdater.accept(scaledDeltaSeconds);
             demandUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
@@ -528,6 +615,8 @@ public class MainApp extends Application {
         });
         activeSimulationEngine = simulationEngine;
         simulationEngine.start();
+
+        checkBankruptcy.run();
 
         return new Scene(root, 1200, 700);
     }
