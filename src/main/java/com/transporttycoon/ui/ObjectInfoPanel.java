@@ -1,6 +1,7 @@
 package com.transporttycoon.ui;
 
 import com.transporttycoon.model.Garage;
+import com.transporttycoon.model.facility.IndustrialFacility;
 import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
@@ -8,6 +9,7 @@ import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.vehicle.Vehicle;
 
 import java.util.Map;
+import java.util.Set;
 import javafx.geometry.Insets;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
@@ -117,6 +119,60 @@ public class ObjectInfoPanel extends VBox {
             for (Vehicle vehicle : garage.getStoredVehicles()) {
                 info.append("• ").append(vehicle.getId()).append(" (").append(vehicle.getType()).append(")\n");
             }
+        }
+
+        detailsLabel.setText(info.toString());
+    }
+
+    /**
+     * Updates the panel to display information about a selected industrial facility.
+     *
+     * @param facility the selected facility
+     */
+    public void showFacilityInfo(IndustrialFacility facility) {
+        if (facility == null) {
+            clearInfo();
+            return;
+        }
+
+        StringBuilder info = new StringBuilder();
+        info.append("Facility Information\n");
+        info.append("Name: ").append(facility.getName()).append("\n");
+        info.append("Location: (").append(facility.getStartX()).append(", ").append(facility.getStartY()).append(")\n");
+        info.append("Size: ").append(facility.getWidth()).append("x").append(facility.getHeight()).append(" tiles\n");
+        info.append("Area: ").append(facility.getWidth() * facility.getHeight()).append(" tiles\n\n");
+
+        Set<GoodsType> producedGoods = facility.getProducedGoods();
+        if (!producedGoods.isEmpty()) {
+            info.append("Produces:\n");
+            for (GoodsType goodsType : producedGoods) {
+                int stored = facility.getStoredAmount(goodsType);
+                info.append("  ").append(goodsType).append(": ");
+                info.append(stored).append(" stored");
+                info.append(" (").append(String.format("%.1f", facility.getProductionRatePerSecond(goodsType))).append("/sec)");
+                info.append("\n");
+            }
+            info.append("\n");
+        }
+
+        Set<GoodsType> consumedGoods = facility.getConsumedGoods();
+        if (!consumedGoods.isEmpty()) {
+            info.append("Consumes:\n");
+            for (GoodsType goodsType : consumedGoods) {
+                int inventory = facility.getConsumedInventoryAmount(goodsType);
+                int totalConsumed = facility.getTotalConsumedAmount(goodsType);
+                info.append("  ").append(goodsType).append(": ");
+                info.append(inventory).append(" in stock");
+                info.append(" (").append(String.format("%.1f", facility.getConsumptionRatePerSecond(goodsType))).append("/sec)");
+                if (totalConsumed > 0) {
+                    info.append(", total consumed: ").append(totalConsumed);
+                }
+                info.append("\n");
+            }
+        }
+
+        if (producedGoods.isEmpty() && consumedGoods.isEmpty()) {
+            info.append("No production or consumption configured.\n");
         }
 
         detailsLabel.setText(info.toString());

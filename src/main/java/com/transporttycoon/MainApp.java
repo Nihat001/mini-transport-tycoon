@@ -332,7 +332,7 @@ public class MainApp extends Application {
                 infoPanel.showTileInfo(selectedTile, gameMap);
                 infoPanel.setError("");
 
-                // Check if there's a city at this position
+                // Check if there's a city at this position.
                 boolean cityFound = false;
                 for (City city : gameMap.getCities()) {
                     if (city.contains(x, y)) {
@@ -341,8 +341,20 @@ public class MainApp extends Application {
                         break;
                     }
                 }
-
                 if (cityFound) {
+                    return;
+                }
+
+                // Check if there's an industrial facility at this position.
+                boolean facilityFound = false;
+                for (IndustrialFacility facility : gameMap.getFacilities()) {
+                    if (facility.contains(x, y)) {
+                        infoPanel.showFacilityInfo(facility);
+                        facilityFound = true;
+                        break;
+                    }
+                }
+                if (facilityFound) {
                     return;
                 }
 
