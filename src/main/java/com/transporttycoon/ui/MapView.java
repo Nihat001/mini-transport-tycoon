@@ -428,18 +428,44 @@ public class MapView extends Pane {
         }
 
         for (IndustrialFacility facility : gameMap.getFacilities()) {
+            Color[] colors = getFacilityColors(facility.getName());
+            Color fillColor = colors[0];
+            Color strokeColor = colors[1];
+            
             for (int y = facility.getStartY(); y < facility.getStartY() + facility.getHeight(); y++) {
                 for (int x = facility.getStartX(); x < facility.getStartX() + facility.getWidth(); x++) {
                     drawFootprintOverlayTile(
                             context,
                             x,
                             y,
-                            Color.MEDIUMPURPLE,
-                            Color.PURPLE,
+                            fillColor,
+                            strokeColor,
                             facility.getStartX(),
                             facility.getStartY());
                 }
             }
+        }
+    }
+
+    /**
+     * Returns the fill and stroke colors for a facility based on its type name.
+     * Different facility types have distinct colors for better visual differentiation.
+     * 
+     * @param facilityName the name of the facility
+     * @return an array with [fillColor, strokeColor]
+     */
+    private Color[] getFacilityColors(String facilityName) {
+        if (facilityName.startsWith("Coal Mine")) {
+            return new Color[]{Color.DARKGRAY, Color.BLACK};
+        } else if (facilityName.startsWith("Food Farm")) {
+            return new Color[]{Color.LIGHTGREEN, Color.DARKGREEN};
+        } else if (facilityName.startsWith("Steel Mill")) {
+            return new Color[]{Color.BROWN, Color.DARKRED};
+        } else if (facilityName.startsWith("Food Market")) {
+            return new Color[]{Color.KHAKI, Color.ORANGE};
+        } else {
+            // Default colors for unknown facility types
+            return new Color[]{Color.MEDIUMPURPLE, Color.PURPLE};
         }
     }
 
