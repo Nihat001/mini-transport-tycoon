@@ -41,6 +41,7 @@ import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.LoadGameDialog;
 import com.transporttycoon.ui.MainMenuView;
 import com.transporttycoon.ui.MapView;
+import com.transporttycoon.ui.Minimap;
 import com.transporttycoon.ui.ObjectInfoPanel;
 import com.transporttycoon.ui.SaveGameDialog;
 
@@ -196,6 +197,17 @@ public class MainApp extends Application {
         mapView.setGameMap(gameMap);
         mapView.setGarages(gameMap.getGarages());
         mapView.syncVehiclesFromGarages();
+
+        Minimap minimap = new Minimap();
+        minimap.setGameMap(gameMap);
+        minimap.setVehicles(gameMap.getGarages().stream()
+                .flatMap(g -> g.getStoredVehicles().stream())
+                .collect(Collectors.toList()));
+        minimap.setOnMinimapClick((x, y) -> {
+            // Center the main map view on clicked location
+            mapView.setSelectedTile(x, y);
+            infoPanel.setStatus("Navigated to (" + x + ", " + y + ") via minimap");
+        });
 
         mapView.setOnVehicleClick(vehicle -> {
             infoPanel.showVehicleInfo(vehicle);
@@ -440,9 +452,16 @@ public class MainApp extends Application {
             }
         });
 
+        // Right side panel with info panel and minimap
+        VBox rightPanel = new VBox(10);
+        rightPanel.setPadding(new Insets(10));
+        rightPanel.setStyle("-fx-background-color: #f5f5f5;");
+        rightPanel.getChildren().addAll(infoPanel, minimap);
+
+        root.setTop(topLayout);
         root.setLeft(toolBar);
         root.setCenter(mapView);
-        root.setRight(infoPanel);
+        root.setRight(rightPanel);
 
         SimulationEngine simulationEngine = new SimulationEngine();
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
@@ -454,6 +473,10 @@ public class MainApp extends Application {
             economyUpdater.accept(scaledDeltaSeconds);
             movementUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
+            minimap.setVehicles(gameMap.getGarages().stream()
+                    .flatMap(g -> g.getStoredVehicles().stream())
+                    .collect(Collectors.toList()));
+            minimap.refresh();
         });
         activeSimulationEngine = simulationEngine;
         simulationEngine.start();

@@ -142,26 +142,6 @@ class MapGenerationServiceTest {
         }
     }
     
-    /**
-     * Flood fill helper for testing water connectivity.
-     */
-    private void floodFill(int x, int y, boolean[][] water, boolean[][] visited, GameMap map) {
-        if (!isValid(x, y, map) || visited[y][x] || !water[y][x]) {
-            return;
-        }
-        
-        visited[y][x] = true;
-        
-        int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
-        for (int[] dir : directions) {
-            floodFill(x + dir[0], y + dir[1], water, visited, map);
-        }
-    }
-    
-    private boolean isValid(int x, int y, GameMap map) {
-        return x >= 0 && x < map.getWidth() && y >= 0 && y < map.getHeight();
-    }
-    
     @Test
     void testDeterministicGeneration() {
         // Same random seed should produce identical maps
