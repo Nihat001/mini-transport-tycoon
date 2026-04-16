@@ -204,6 +204,7 @@ public class MainApp extends Application {
         minimap.setVehicles(gameMap.getGarages().stream()
                 .flatMap(g -> g.getStoredVehicles().stream())
                 .collect(Collectors.toList()));
+        minimap.setViewPort(0, 0, Math.min(20, gameMap.getWidth()), Math.min(15, gameMap.getHeight()));
         minimap.setOnMinimapClick((x, y) -> {
             // Center the main map view on clicked location
             mapView.setSelectedTile(x, y);
@@ -243,9 +244,11 @@ public class MainApp extends Application {
         Button simulationButton = new Button("▶ Start Simulation");
         simulationButton.setStyle(UIStyles.STYLE_BUTTON_PRIMARY);
 
+        Label simulationStatusIcon = new Label("⏸");
+        simulationStatusIcon.setStyle(UIStyles.STYLE_LABEL_MUTED);
+
         Label simulationLabel = new Label("Paused @ 1x");
         simulationLabel.setStyle(UIStyles.STYLE_LABEL_MUTED);
-
         ToggleGroup speedGroup = new ToggleGroup();
         ToggleButton speed1xButton = new ToggleButton("1x");
         ToggleButton speed2xButton = new ToggleButton("2x");
@@ -256,6 +259,7 @@ public class MainApp extends Application {
         speed1xButton.setSelected(true);
         HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
 
+        // Enhanced simulation status refresh (M3-33)
         Runnable refreshSimulationDisplay = () -> {
             boolean running = simulationRunning;
             int speed = speedController.getSpeedMultiplier();
@@ -263,11 +267,15 @@ public class MainApp extends Application {
             if (running) {
                 simulationButton.setText("⏸ Pause Simulation");
                 simulationButton.setStyle(UIStyles.STYLE_BUTTON_WARNING);
+                simulationStatusIcon.setText("▶");
+                simulationStatusIcon.setStyle(UIStyles.getSimulationStatusStyle(true));
                 simulationLabel.setText("Running @ " + speed + "x");
                 simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(true));
             } else {
                 simulationButton.setText("▶ Start Simulation");
                 simulationButton.setStyle(UIStyles.STYLE_BUTTON_PRIMARY);
+                simulationStatusIcon.setText("⏸");
+                simulationStatusIcon.setStyle(UIStyles.getSimulationStatusStyle(false));
                 simulationLabel.setText("Paused @ " + speed + "x");
                 simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(false));
             }
@@ -309,36 +317,53 @@ public class MainApp extends Application {
             stage.setTitle("Mini Transport Tycoon");
         });
 
+        // Simulation button with status feedback (M3-33)
         simulationButton.setOnAction(e -> {
             simulationRunning = !simulationRunning;
-            simulationButton.setText(simulationRunning ? "Pause Simulation" : "Start Simulation");
             refreshSimulationDisplay.run();
+
+            // Provide status feedback through info panel
+            if (simulationRunning) {
+                infoPanel.setSuccess("Simulation started at " + speedController.getSpeedMultiplier() + "x speed");
+            } else {
+                infoPanel.setStatus("Simulation paused");
+            }
         });
 
+        // Speed buttons with status feedback (M3-33)
         speed1xButton.setOnAction(e -> {
-            int multiplier = 1;
-            speedController.setSpeedMultiplier(multiplier);
+            speedController.setSpeedMultiplier(1);
             refreshSpeedButtonStyles.run();
             refreshSimulationDisplay.run();
+            if (simulationRunning) {
+                infoPanel.setStatus("Simulation speed: 1x (Normal)");
+            }
         });
         speed2xButton.setOnAction(e -> {
-            int multiplier = 2;
-            speedController.setSpeedMultiplier(multiplier);
+            speedController.setSpeedMultiplier(2);
             refreshSpeedButtonStyles.run();
             refreshSimulationDisplay.run();
+            if (simulationRunning) {
+                infoPanel.setStatus("Simulation speed: 2x (Fast)");
+            }
         });
         speed4xButton.setOnAction(e -> {
-            int multiplier = 4;
-            speedController.setSpeedMultiplier(multiplier);
+            speedController.setSpeedMultiplier(4);
             refreshSpeedButtonStyles.run();
             refreshSimulationDisplay.run();
+            if (simulationRunning) {
+                infoPanel.setStatus("Simulation speed: 4x (Very Fast)");
+            }
         });
         refreshSpeedButtonStyles.run();
 
         Label hint = new Label("Click a garage on the map (Select Tool) to open it.");
         hint.setStyle("-fx-font-style: italic; -fx-text-fill: #555;");
 
-        HBox statusBar = new HBox(14, titleLabel, moneyLabel, simulationButton, new Label("Speed:"), speedButtons, simulationLabel, hint);
+        // Status bar with improved simulation controls (M3-33)
+        HBox simulationControlBox = new HBox(8, simulationStatusIcon, simulationButton, new Label("Speed:"), speedButtons, simulationLabel);
+        simulationControlBox.setStyle("-fx-alignment: center-left;");
+        HBox statusBar = new HBox(14, titleLabel, moneyLabel, simulationControlBox, hint);
         statusBar.setPadding(new Insets(10));
 
         VBox topLayout = new VBox(menuBar, statusBar);
