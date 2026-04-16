@@ -44,6 +44,7 @@ import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.Minimap;
 import com.transporttycoon.ui.ObjectInfoPanel;
 import com.transporttycoon.ui.SaveGameDialog;
+import com.transporttycoon.ui.UIStyles;
 
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -239,17 +240,15 @@ public class MainApp extends Application {
         fileMenu.getItems().addAll(saveMenuItem, loadMenuItem, new javafx.scene.control.SeparatorMenuItem(), exitMenuItem);
         menuBar.getMenus().add(fileMenu);
 
-        // Simulation controls with improved visual feedback (M3-33)
+        // Simulation controls with consistent styling (M3-34)
         Button simulationButton = new Button("▶ Start Simulation");
-        simulationButton.setStyle("-fx-background-color: #4CAF50; -fx-text-fill: white; -fx-font-weight: bold;");
+        simulationButton.setStyle(UIStyles.STYLE_BUTTON_PRIMARY);
 
         Label simulationStatusIcon = new Label("⏸");
-        simulationStatusIcon.setStyle("-fx-font-size: 14px;");
+        simulationStatusIcon.setStyle(UIStyles.STYLE_LABEL_MUTED);
 
         Label simulationLabel = new Label("Paused @ 1x");
-        simulationLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #666;");
-
-        // Speed control buttons with improved styling
+        simulationLabel.setStyle(UIStyles.STYLE_LABEL_MUTED);
         ToggleGroup speedGroup = new ToggleGroup();
         ToggleButton speed1xButton = new ToggleButton("1x");
         ToggleButton speed2xButton = new ToggleButton("2x");
@@ -258,37 +257,34 @@ public class MainApp extends Application {
         speed2xButton.setToggleGroup(speedGroup);
         speed4xButton.setToggleGroup(speedGroup);
         speed1xButton.setSelected(true);
-        HBox speedButtons = new HBox(4, speed1xButton, speed2xButton, speed4xButton);
+        HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
 
         // Enhanced simulation status refresh (M3-33)
         Runnable refreshSimulationDisplay = () -> {
             boolean running = simulationRunning;
             int speed = speedController.getSpeedMultiplier();
 
-            // Update button text and style
             if (running) {
                 simulationButton.setText("⏸ Pause Simulation");
-                simulationButton.setStyle("-fx-background-color: #FF9800; -fx-text-fill: white; -fx-font-weight: bold;");
+                simulationButton.setStyle(UIStyles.STYLE_BUTTON_WARNING);
                 simulationStatusIcon.setText("▶");
-                simulationStatusIcon.setStyle("-fx-font-size: 14px; -fx-text-fill: #4CAF50;");
+                simulationStatusIcon.setStyle(UIStyles.getSimulationStatusStyle(true));
                 simulationLabel.setText("Running @ " + speed + "x");
-                simulationLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #4CAF50; -fx-font-weight: bold;");
+                simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(true));
             } else {
                 simulationButton.setText("▶ Start Simulation");
-                simulationButton.setStyle("-fx-background-color: #4CAF50; -fx-text-fill: white; -fx-font-weight: bold;");
+                simulationButton.setStyle(UIStyles.STYLE_BUTTON_PRIMARY);
                 simulationStatusIcon.setText("⏸");
-                simulationStatusIcon.setStyle("-fx-font-size: 14px; -fx-text-fill: #666;");
+                simulationStatusIcon.setStyle(UIStyles.getSimulationStatusStyle(false));
                 simulationLabel.setText("Paused @ " + speed + "x");
-                simulationLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #666;");
+                simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(false));
             }
         };
 
         Runnable refreshSpeedButtonStyles = () -> {
-            String selectedStyle = "-fx-background-color: #2196F3; -fx-text-fill: white; -fx-font-weight: bold;";
-            String unselectedStyle = "-fx-background-color: #f0f0f0; -fx-text-fill: black;";
-            speed1xButton.setStyle(speed1xButton.isSelected() ? selectedStyle : unselectedStyle);
-            speed2xButton.setStyle(speed2xButton.isSelected() ? selectedStyle : unselectedStyle);
-            speed4xButton.setStyle(speed4xButton.isSelected() ? selectedStyle : unselectedStyle);
+            speed1xButton.setStyle(speed1xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
+            speed2xButton.setStyle(speed2xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
+            speed4xButton.setStyle(speed4xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
         };
 
         saveMenuItem.setOnAction(e -> {
