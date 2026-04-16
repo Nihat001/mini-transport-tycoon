@@ -1,9 +1,13 @@
 package com.transporttycoon.ui;
 
 import com.transporttycoon.model.Garage;
+import com.transporttycoon.model.facility.City;
+import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.vehicle.Vehicle;
+
+import java.util.Map;
 import javafx.geometry.Insets;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
@@ -112,6 +116,47 @@ public class ObjectInfoPanel extends VBox {
             info.append("\nStored Vehicles:\n");
             for (Vehicle vehicle : garage.getStoredVehicles()) {
                 info.append("• ").append(vehicle.getId()).append(" (").append(vehicle.getType()).append(")\n");
+            }
+        }
+
+        detailsLabel.setText(info.toString());
+    }
+
+    /**
+     * Updates the panel to display information about a selected city.
+     *
+     * @param city the selected city
+     */
+    public void showCityInfo(City city) {
+        if (city == null) {
+            clearInfo();
+            return;
+        }
+
+        StringBuilder info = new StringBuilder();
+        info.append("City Information\n");
+        info.append("Name: ").append(city.getName()).append("\n");
+        info.append("Location: (").append(city.getStartX()).append(", ").append(city.getStartY()).append(")\n");
+        info.append("Size: ").append(city.getWidth()).append("x").append(city.getHeight()).append(" tiles\n");
+        info.append("Area: ").append(city.getWidth() * city.getHeight()).append(" tiles\n\n");
+
+        info.append("Demand Profile:\n");
+        Map<GoodsType, Integer> demandProfile = city.getDemandProfile();
+        if (demandProfile.isEmpty()) {
+            info.append("  No demand data available\n");
+        } else {
+            for (Map.Entry<GoodsType, Integer> entry : demandProfile.entrySet()) {
+                GoodsType goodsType = entry.getKey();
+                int currentDemand = entry.getValue();
+                int maxDemand = city.getMaxDemandFor(goodsType);
+                info.append("  ").append(goodsType).append(": ");
+                info.append(currentDemand).append(" / ").append(maxDemand);
+                if (currentDemand > 0) {
+                    info.append(" (needs delivery)");
+                } else {
+                    info.append(" (satisfied)");
+                }
+                info.append("\n");
             }
         }
 
