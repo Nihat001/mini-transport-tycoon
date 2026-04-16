@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.transporttycoon.engine.DeliveryRewardConnector;
+import com.transporttycoon.engine.DemandUpdater;
 import com.transporttycoon.engine.EconomyUpdater;
 import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
@@ -509,6 +510,7 @@ public class MainApp extends Application {
 
         SimulationEngine simulationEngine = new SimulationEngine();
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
+        DemandUpdater demandUpdater = new DemandUpdater(gameMap::getCities);
         simulationEngine.addUpdateListener(deltaSeconds -> {
             if (!simulationRunning) {
                 return;
@@ -516,6 +518,7 @@ public class MainApp extends Application {
             double scaledDeltaSeconds = speedController.scaleDelta(deltaSeconds);
             economyUpdater.accept(scaledDeltaSeconds);
             movementUpdater.accept(scaledDeltaSeconds);
+            demandUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
             // Update minimap with current vehicle positions
             minimap.setVehicles(gameMap.getGarages().stream()
