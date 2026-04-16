@@ -198,22 +198,20 @@ public class MainApp extends Application {
         mapView.setGarages(gameMap.getGarages());
         mapView.syncVehiclesFromGarages();
 
-        mapView.setOnVehicleClick(vehicle -> {
-            infoPanel.showVehicleInfo(vehicle);
-            infoPanel.setError("");
-        });
-
-        // Create minimap for M3-31
         Minimap minimap = new Minimap();
         minimap.setGameMap(gameMap);
         minimap.setVehicles(gameMap.getGarages().stream()
                 .flatMap(g -> g.getStoredVehicles().stream())
                 .collect(Collectors.toList()));
         minimap.setOnMinimapClick((x, y) -> {
-            // Highlight selected tile on main map
+            // Center the main map view on clicked location
             mapView.setSelectedTile(x, y);
-            // Show info for selected location
             infoPanel.setStatus("Navigated to (" + x + ", " + y + ") via minimap");
+        });
+
+        mapView.setOnVehicleClick(vehicle -> {
+            infoPanel.showVehicleInfo(vehicle);
+            infoPanel.setError("");
         });
 
         DeliveryRewardConnector deliveryRewardConnector = new DeliveryRewardConnector(
@@ -460,6 +458,7 @@ public class MainApp extends Application {
         rightPanel.setStyle("-fx-background-color: #f5f5f5;");
         rightPanel.getChildren().addAll(infoPanel, minimap);
 
+        root.setTop(topLayout);
         root.setLeft(toolBar);
         root.setCenter(mapView);
         root.setRight(rightPanel);
