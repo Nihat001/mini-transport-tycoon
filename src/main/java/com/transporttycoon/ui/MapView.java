@@ -15,6 +15,7 @@ import javafx.scene.shape.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * JavaFX component for rendering the game map.
@@ -31,6 +32,12 @@ public class MapView extends Pane {
     private List<Garage> garages = new ArrayList<>();
     private List<Vehicle> vehicles = new ArrayList<>();
     private BiConsumer<Integer, Integer> tileClickHandler;
+    private Consumer<Vehicle> vehicleClickHandler;
+
+    // Selection highlighting
+    private int selectedTileX = -1;
+    private int selectedTileY = -1;
+    private boolean selectionActive = false;
 
     // Selection highlighting
     private int selectedTileX = -1;
@@ -61,6 +68,15 @@ public class MapView extends Pane {
      */
     public void setOnTileClick(BiConsumer<Integer, Integer> handler) {
         this.tileClickHandler = handler;
+    }
+
+    /**
+     * Sets the handler that is called when a vehicle is clicked.
+     *
+     * @param handler the handler with the clicked vehicle
+     */
+    public void setOnVehicleClick(Consumer<Vehicle> handler) {
+        this.vehicleClickHandler = handler;
     }
 
     /**
@@ -268,6 +284,16 @@ public class MapView extends Pane {
                 vehicleShape.setStroke(Color.BLACK);
                 vehicleShape.setStrokeWidth(0.75);
                 vehicleShape.setOpacity(0.95);
+
+                // Add click handler for vehicle selection
+                Consumer<Vehicle> finalVehicleClickHandler = vehicleClickHandler;
+                vehicleShape.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+                    if (finalVehicleClickHandler != null) {
+                        finalVehicleClickHandler.accept(vehicle);
+                    }
+                    e.consume(); // Prevent tile click when vehicle is clicked
+                });
+
                 getChildren().add(vehicleShape);
             }
         }

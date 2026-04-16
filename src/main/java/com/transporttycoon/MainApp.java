@@ -209,6 +209,11 @@ public class MainApp extends Application {
             infoPanel.setStatus("Navigated to (" + x + ", " + y + ") via minimap");
         });
 
+        mapView.setOnVehicleClick(vehicle -> {
+            infoPanel.showVehicleInfo(vehicle);
+            infoPanel.setError("");
+        });
+
         DeliveryRewardConnector deliveryRewardConnector = new DeliveryRewardConnector(
             player,
             new DeliveryIncomeCalculator(),
@@ -347,7 +352,7 @@ public class MainApp extends Application {
                 infoPanel.showTileInfo(selectedTile, gameMap);
                 infoPanel.setError("");
 
-                // Check if there's a city at this position
+                // Check if there's a city at this position.
                 boolean cityFound = false;
                 for (City city : gameMap.getCities()) {
                     if (city.contains(x, y)) {
@@ -356,8 +361,20 @@ public class MainApp extends Application {
                         break;
                     }
                 }
-
                 if (cityFound) {
+                    return;
+                }
+
+                // Check if there's an industrial facility at this position.
+                boolean facilityFound = false;
+                for (IndustrialFacility facility : gameMap.getFacilities()) {
+                    if (facility.contains(x, y)) {
+                        infoPanel.showFacilityInfo(facility);
+                        facilityFound = true;
+                        break;
+                    }
+                }
+                if (facilityFound) {
                     return;
                 }
 
@@ -405,8 +422,7 @@ public class MainApp extends Application {
                 gameMap.buildRoad(x, y);
                 mapView.refresh();
                 refreshMoneyLabel.run();
-                infoPanel.setError("");
-                infoPanel.setStatus("Built road at " + x + "," + y
+                infoPanel.setSuccess("Built road at " + x + "," + y
                         + " (-$" + (long) Math.ceil(actualRoadCost) + ")");
                 return;
             }
@@ -431,8 +447,7 @@ public class MainApp extends Application {
                 mapView.setGarages(gameMap.getGarages());
                 mapView.syncVehiclesFromGarages();
                 refreshMoneyLabel.run();
-                infoPanel.setError("");
-                infoPanel.setStatus("Placed garage at " + x + "," + y
+                infoPanel.setSuccess("Placed garage at " + x + "," + y
                     + " (-$" + (long) Math.ceil(actualGarageCost) + ")");
             }
         });
