@@ -9,7 +9,7 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Unit tests for MapGenerationService with terrain, water, forest, and city generation.
+ * Unit tests for MapGenerationService with terrain, water, forest, city, and facility generation.
  * 
  * <p>Tests verify that:
  * <ul>
@@ -21,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.*;
  *   <li>Cities generate on suitable plain terrain with multi-tile footprints</li>
  *   <li>Cities do not overlap each other</li>
  *   <li>City placement is deterministic with same seed</li>
+ *   <li>Industrial facilities generate on suitable plain terrain with multi-tile footprints</li>
+ *   <li>Facilities do not overlap each other or cities</li>
+ *   <li>Facility placement is deterministic with same seed</li>
  * </ul>
  */
 class MapGenerationServiceTest {
@@ -344,12 +347,11 @@ class MapGenerationServiceTest {
         MapGenerationService service = new MapGenerationService();
         GameMap map = service.generateMap(50, 50);
         
-        // Should generate at least 1 city for a 50x50 map
-        assertFalse(map.getCities().isEmpty(), "Map should have at least one city");
+        // Should generate at least 3 cities
+        assertTrue(map.getCities().size() >= 3, "Should have at least 3 cities");
         
         // Should generate reasonable number of cities
-        assertTrue(map.getCities().size() >= 1, "Should have at least 1 city");
-        assertTrue(map.getCities().size() <= 5, "Should have at most 5 cities on 50x50 map");
+        assertTrue(map.getCities().size() <= 30, "Should have at most 30 cities on 50x50 map");
     }
     
     @Test
@@ -359,10 +361,10 @@ class MapGenerationServiceTest {
         
         for (var city : map.getCities()) {
             // City should have valid dimensions
-            assertTrue(city.getWidth() >= 2, "City width should be at least 2");
-            assertTrue(city.getWidth() <= 6, "City width should be at most 6");
-            assertTrue(city.getHeight() >= 2, "City height should be at least 2");
-            assertTrue(city.getHeight() <= 6, "City height should be at most 6");
+            assertTrue(city.getWidth() >= 1, "City width should be at least 1");
+            assertTrue(city.getWidth() <= 3, "City width should be at most 3");
+            assertTrue(city.getHeight() >= 1, "City height should be at least 1");
+            assertTrue(city.getHeight() <= 3, "City height should be at most 3");
             
             // City should be within map bounds
             assertTrue(city.getEndX() <= map.getWidth(), "City should be within map width");
@@ -370,8 +372,8 @@ class MapGenerationServiceTest {
             
             // City should occupy multiple tiles
             int footprint = city.getWidth() * city.getHeight();
-            assertTrue(footprint >= 4, "City should occupy at least 4 tiles (2x2)");
-            assertTrue(footprint <= 36, "City should occupy at most 36 tiles (6x6)");
+            assertTrue(footprint >= 1, "City should occupy at least 1 tile (1x1)");
+            assertTrue(footprint <= 9, "City should occupy at most 9 tiles (3x3)");
         }
     }
     
@@ -444,8 +446,136 @@ class MapGenerationServiceTest {
         MapGenerationService service = new MapGenerationService();
         GameMap map = service.generateMap(20, 20);
         
-        // Small maps might not have cities or have fewer cities
-        assertTrue(map.getCities().size() <= 3, "Small map should have few cities");
+        // Small maps should still have at least 3 cities
+        assertTrue(map.getCities().size() >= 3, "Small map should have at least 3 cities");
+    }
+    
+    @Test
+    void testFacilityGeneration() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        // Should generate at least 6 facilities for a 50x50 map
+        assertTrue(map.getFacilities().size() >= 6, "Should have at least 6 facilities");
+        
+        // Should generate reasonable number of facilities
+        assertTrue(map.getFacilities().size() <= 40, "Should have at most 40 facilities on 50x50 map");
+    }
+    
+    @Test
+    void testFacilityFootprint() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        for (var facility : map.getFacilities()) {
+            // All facilities should be 2x2
+            assertEquals(2, facility.getWidth(), "Facility width should be 2");
+            assertEquals(2, facility.getHeight(), "Facility height should be 2");
+            
+            // Facility should be within map bounds
+            assertTrue(facility.getEndX() <= map.getWidth(), "Facility should be within map width");
+            assertTrue(facility.getEndY() <= map.getHeight(), "Facility should be within map height");
+            
+            // Facility should occupy 4 tiles (2x2)
+            int footprint = facility.getWidth() * facility.getHeight();
+            assertEquals(4, footprint, "Facility should occupy 4 tiles (2x2)");
+        }
+    }
+    
+    @Test
+    void testFacilityPlacementOnPlains() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        for (var facility : map.getFacilities()) {
+            // Verify all tiles in facility are on plains (not water or forest)
+            for (int y = facility.getStartY(); y < facility.getEndY(); y++) {
+                for (int x = facility.getStartX(); x < facility.getEndX(); x++) {
+                    TileType tileType = map.getTile(x, y).getTileType();
+                    assertNotEquals(TileType.WATER, tileType, 
+                        "Facility at (" + x + ", " + y + ") should not be on water");
+                    assertNotEquals(TileType.FOREST, tileType, 
+                        "Facility at (" + x + ", " + y + ") should not be on forest");
+                }
+            }
+        }
+    }
+    
+    @Test
+    void testFacilityNoOverlap() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        var facilities = map.getFacilities();
+        for (int i = 0; i < facilities.size(); i++) {
+            for (int j = i + 1; j < facilities.size(); j++) {
+                assertFalse(facilities.get(i).overlaps(facilities.get(j)), 
+                    "Facilities should not overlap with each other");
+            }
+        }
+    }
+    
+    @Test
+    void testFacilityAndCityNoOverlap() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(50, 50);
+        
+        var facilities = map.getFacilities();
+        var cities = map.getCities();
+        
+        for (var facility : facilities) {
+            for (var city : cities) {
+                // Check that facility and city footprints don't overlap using AABB collision
+                boolean overlap = !(facility.getEndX() <= city.getStartX() || 
+                                   facility.getStartX() >= city.getEndX() ||
+                                   facility.getEndY() <= city.getStartY() || 
+                                   facility.getStartY() >= city.getEndY());
+                
+                assertFalse(overlap, 
+                    "Facilities and cities should not overlap with each other");
+            }
+        }
+    }
+    
+    @Test
+    void testFacilityDeterministicPlacement() {
+        // Generate two maps with the same seed
+        Random seed1 = new Random(99);
+        MapGenerationService service1 = new MapGenerationService(seed1);
+        GameMap map1 = service1.generateMap(50, 50);
+        
+        Random seed2 = new Random(99);
+        MapGenerationService service2 = new MapGenerationService(seed2);
+        GameMap map2 = service2.generateMap(50, 50);
+        
+        // Both maps should have the same number of facilities
+        assertEquals(map1.getFacilities().size(), map2.getFacilities().size(), 
+            "Same seed should generate same number of facilities");
+        
+        // Facility positions should be identical
+        var facilities1 = map1.getFacilities();
+        var facilities2 = map2.getFacilities();
+        
+        for (int i = 0; i < facilities1.size(); i++) {
+            assertEquals(facilities1.get(i).getStartX(), facilities2.get(i).getStartX(), 
+                "Facility " + i + " should have same start X");
+            assertEquals(facilities1.get(i).getStartY(), facilities2.get(i).getStartY(), 
+                "Facility " + i + " should have same start Y");
+            assertEquals(facilities1.get(i).getWidth(), facilities2.get(i).getWidth(), 
+                "Facility " + i + " should have same width");
+            assertEquals(facilities1.get(i).getHeight(), facilities2.get(i).getHeight(), 
+                "Facility " + i + " should have same height");
+        }
+    }
+    
+    @Test
+    void testSmallMapFacilityGeneration() {
+        MapGenerationService service = new MapGenerationService();
+        GameMap map = service.generateMap(20, 20);
+        
+        // Small maps should still have many facilities
+        assertTrue(map.getFacilities().size() >= 6, "Small map should have at least 6 facilities");
+        assertTrue(map.getFacilities().size() <= 20, "Small map should have at most 20 facilities");
     }
     
     /**

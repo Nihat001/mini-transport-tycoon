@@ -1,6 +1,8 @@
 package com.transporttycoon.service;
 
 import com.transporttycoon.model.facility.City;
+import com.transporttycoon.model.facility.IndustrialFacility;
+import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.tile.ForestTile;
 import com.transporttycoon.model.tile.PlainTile;
@@ -8,10 +10,12 @@ import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.tile.WaterTile;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * Generates realistic terrain maps with procedural rivers and lakes.
@@ -31,9 +35,15 @@ public class MapGenerationService {
     private static final int OCTAVES = 2;
     
     // City generation constants
-    private static final int MIN_CITY_SIZE = 2;
-    private static final int MAX_CITY_SIZE = 6;
-    private static final int TARGET_CITY_COUNT = 4;
+    private static final int MIN_CITY_SIZE = 1;
+    private static final int MAX_CITY_SIZE = 3;
+    private static final int TARGET_CITY_COUNT = 30;
+    private static final int SPACING_BUFFER = 0; // Minimum tiles between facilities/cities (0 allows adjacent)
+    
+    // Facility generation constants
+    private static final int MIN_FACILITY_SIZE = 1;
+    private static final int MAX_FACILITY_SIZE = 3;
+    private static final int TARGET_FACILITY_COUNT = 40; // More facilities per type
     
     private final Random random;
     private int mapWidth;
@@ -42,6 +52,7 @@ public class MapGenerationService {
     private boolean[][] isWater;
     private boolean[][] isForest;
     private List<City> generatedCities;
+    private List<IndustrialFacility> generatedFacilities;
 
     /**
      * Creates a map generator with a random seed.
@@ -75,6 +86,7 @@ public class MapGenerationService {
         this.isWater = new boolean[height][width];
         this.isForest = new boolean[height][width];
         this.generatedCities = new ArrayList<>();
+        this.generatedFacilities = new ArrayList<>();
         
         // Generate elevation map using noise
         this.elevationMap = generateElevationMap(width, height);
@@ -88,6 +100,9 @@ public class MapGenerationService {
         // Place cities on suitable terrain
         generateCities();
         
+        // Place industrial facilities on suitable terrain
+        generateFacilities();
+        
         // Create tiles based on elevation and features
         GameMap map = new GameMap(width, height);
         for (int y = 0; y < height; y++) {
@@ -99,6 +114,11 @@ public class MapGenerationService {
         // Add cities to map
         for (City city : generatedCities) {
             map.addCity(city);
+        }
+        
+        // Add facilities to map
+        for (IndustrialFacility facility : generatedFacilities) {
+            map.addFacility(facility);
         }
         
         return map;
@@ -408,7 +428,7 @@ public class MapGenerationService {
         }
         
         int citiesPlaced = 0;
-        int targetCities = Math.max(2, Math.min(TARGET_CITY_COUNT, (mapWidth * mapHeight) / 1000));
+        int targetCities = Math.max(3, Math.min(TARGET_CITY_COUNT, (mapWidth * mapHeight) / 400));
         
         while (citiesPlaced < targetCities) {
             // Attempt to place a city at a random location
@@ -422,6 +442,15 @@ public class MapGenerationService {
                 int maxHeight = Math.min(MAX_CITY_SIZE, mapHeight - startY);
                 int cityWidth = Math.max(MIN_CITY_SIZE, MIN_CITY_SIZE + random.nextInt(Math.max(1, maxWidth - MIN_CITY_SIZE + 1)));
                 int cityHeight = Math.max(MIN_CITY_SIZE, MIN_CITY_SIZE + random.nextInt(Math.max(1, maxHeight - MIN_CITY_SIZE + 1)));
+                
+                // Ensure cities are at least 2x1 or 1x2 (not 1x1)
+                if (cityWidth == 1 && cityHeight == 1) {
+                    if (maxWidth > 1) {
+                        cityWidth = 2;
+                    } else if (maxHeight > 1) {
+                        cityHeight = 2;
+                    }
+                }
                 
                 if (canPlaceCity(startX, startY, cityWidth, cityHeight)) {
                     City city = new City(startX, startY, cityWidth, cityHeight, "City " + (citiesPlaced + 1));
@@ -470,22 +499,38 @@ public class MapGenerationService {
      * A valid location must:
      * - Be entirely on plain terrain (not water, not forest)
      * - Not overlap with existing cities
+     * - Maintain spacing buffer from other cities and facilities
      */
     private boolean canPlaceCity(int startX, int startY, int width, int height) {
         if (startX + width > mapWidth || startY + height > mapHeight) {
             return false;
         }
         
-        // Check all tiles within the city footprint
-        for (int y = startY; y < startY + height; y++) {
-            for (int x = startX; x < startX + width; x++) {
-                // Must be plain terrain (not water, not forest, not already part of a city)
-                if (isWater[y][x] || isForest[y][x]) {
-                    return false;
+        // Check all tiles within the city footprint and buffer zone
+        int bufferStartX = Math.max(0, startX - SPACING_BUFFER);
+        int bufferStartY = Math.max(0, startY - SPACING_BUFFER);
+        int bufferEndX = Math.min(mapWidth, startX + width + SPACING_BUFFER);
+        int bufferEndY = Math.min(mapHeight, startY + height + SPACING_BUFFER);
+        
+        for (int y = bufferStartY; y < bufferEndY; y++) {
+            for (int x = bufferStartX; x < bufferEndX; x++) {
+                // Tiles outside footprint but in buffer zone just need checking against other structures
+                if (x >= startX && x < startX + width && y >= startY && y < startY + height) {
+                    // Must be plain terrain (not water, not forest)
+                    if (isWater[y][x] || isForest[y][x]) {
+                        return false;
+                    }
                 }
                 
-                // Check if overlaps with existing cities
+                // Check if overlaps or too close to existing cities
                 for (City existing : generatedCities) {
+                    if (existing.contains(x, y)) {
+                        return false;
+                    }
+                }
+                
+                // Check if too close to existing facilities
+                for (IndustrialFacility existing : generatedFacilities) {
                     if (existing.contains(x, y)) {
                         return false;
                     }
@@ -504,6 +549,126 @@ public class MapGenerationService {
         // We don't use isCity array, instead we use the City objects themselves
         // and check overlaps when placing new cities
         // This allows cities to exist on the terrain without modifying the underlying tile type
+    }
+
+    /**
+     * Generates industrial facilities with multi-tile footprints on plains terrain.
+     * Facilities are placed on suitable plain tiles away from water, forests, and cities.
+     * Different facility types have specific sizes for visual distinction.
+     * 
+     * <p>This implements M3-15: Place industrial facilities with multi-tile footprint on generated map.
+     * Facilities include:
+     * <ul>
+     *   <li>Coal Mine - Produces coal (2 facilities, size 3x3)</li>
+     *   <li>Food Farm - Produces food (2 facilities, size 4x3)</li>
+     *   <li>Steel Mill - Consumes coal, produces steel (2 facilities, size 3x4)</li>
+     *   <li>Food Market - Produces food (2 facilities, size 2x2)</li>
+     * </ul>
+     * </p>
+     */
+    private void generateFacilities() {
+        // Skip facility generation on very small maps
+        if (mapWidth < MIN_FACILITY_SIZE + 2 || mapHeight < MIN_FACILITY_SIZE + 2) {
+            return;
+        }
+        
+        int targetFacilities = Math.max(6, Math.min(TARGET_FACILITY_COUNT, (mapWidth * mapHeight) / 300));
+        
+        // Define facility types with their names, sizes, produced goods, and consumed goods
+        // Format: {facilityName, width, height, producedGood, consumedGood}
+        Object[][] facilityConfigs = {
+            {"Coal Mine", 2, 2, GoodsType.COAL, null},
+            {"Food Farm", 2, 2, GoodsType.FOOD, null},
+            {"Steel Mill", 2, 2, GoodsType.STEEL, GoodsType.COAL},
+            {"Food Market", 2, 2, GoodsType.FOOD, null}
+        };
+        
+        int facilitiesPlaced = 0;
+        
+        for (Object[] config : facilityConfigs) {
+            String facilityName = (String) config[0];
+            int facilityWidth = (int) config[1];
+            int facilityHeight = (int) config[2];
+            GoodsType producedGood = (GoodsType) config[3];
+            GoodsType consumedGood = (GoodsType) config[4];
+            
+            for (int instanceCount = 0; instanceCount < 3 && facilitiesPlaced < targetFacilities; instanceCount++) {
+                int attempts = 0;
+                while (attempts < 20 && facilitiesPlaced < targetFacilities) {
+                    int startX = random.nextInt(Math.max(1, mapWidth - facilityWidth + 1));
+                    int startY = random.nextInt(Math.max(1, mapHeight - facilityHeight + 1));
+                    
+                    if (canPlaceFacility(startX, startY, facilityWidth, facilityHeight)) {
+                        Set<GoodsType> produced = EnumSet.noneOf(GoodsType.class);
+                        if (producedGood != null) {
+                            produced.add(producedGood);
+                        }
+                        
+                        Set<GoodsType> consumed = EnumSet.noneOf(GoodsType.class);
+                        if (consumedGood != null) {
+                            consumed.add(consumedGood);
+                        }
+                        
+                        IndustrialFacility facility = new IndustrialFacility(
+                            startX, startY, facilityWidth, facilityHeight,
+                            facilityName + " " + (facilitiesPlaced + 1),
+                            produced, consumed
+                        );
+                        
+                        generatedFacilities.add(facility);
+                        facilitiesPlaced++;
+                        break;
+                    }
+                    attempts++;
+                }
+            }
+        }
+    }
+    
+    /**
+     * Checks if a facility can be placed at the given location with specified dimensions.
+     * A valid location must:
+     * - Be entirely on plain terrain (not water, not forest)
+     * - Not overlap with existing facilities or cities
+     * - Maintain spacing buffer from other structures
+     */
+    private boolean canPlaceFacility(int startX, int startY, int width, int height) {
+        if (startX + width > mapWidth || startY + height > mapHeight) {
+            return false;
+        }
+        
+        // Check all tiles within the facility footprint and buffer zone
+        int bufferStartX = Math.max(0, startX - SPACING_BUFFER);
+        int bufferStartY = Math.max(0, startY - SPACING_BUFFER);
+        int bufferEndX = Math.min(mapWidth, startX + width + SPACING_BUFFER);
+        int bufferEndY = Math.min(mapHeight, startY + height + SPACING_BUFFER);
+        
+        for (int y = bufferStartY; y < bufferEndY; y++) {
+            for (int x = bufferStartX; x < bufferEndX; x++) {
+                // Tiles within footprint must be plain terrain (not water, not forest)
+                if (x >= startX && x < startX + width && y >= startY && y < startY + height) {
+                    if (isWater[y][x] || isForest[y][x]) {
+                        return false;
+                    }
+                }
+                
+                // Check if overlaps or too close to existing facilities
+                for (IndustrialFacility existing : generatedFacilities) {
+                    if (existing.contains(x, y)) {
+                        return false;
+                    }
+                }
+                
+                // Check if overlaps or too close to existing cities
+                for (City existing : generatedCities) {
+                    if (existing.contains(x, y)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        
+        return true;
     }
 
     /**

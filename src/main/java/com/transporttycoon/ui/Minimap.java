@@ -199,7 +199,8 @@ public class Minimap extends Pane {
                         facility.getWidth() * tileSize,
                         facility.getHeight() * tileSize
                 );
-                facilityRect.setFill(Color.PURPLE);
+                Color facilityColor = getFacilityColor(facility.getName());
+                facilityRect.setFill(facilityColor);
                 facilityRect.setOpacity(0.6);
                 getChildren().add(facilityRect);
             }
@@ -286,6 +287,28 @@ public class Minimap extends Pane {
             case TRUCK -> Color.DODGERBLUE;
             default -> Color.GRAY;
         };
+    }
+
+    /**
+     * Returns the color for a facility based on its type name.
+     * Different facility types have distinct colors for better visual differentiation.
+     * 
+     * @param facilityName the name of the facility
+     * @return the color for this facility type
+     */
+    private Color getFacilityColor(String facilityName) {
+        if (facilityName.startsWith("Coal Mine")) {
+            return Color.DARKGRAY;
+        } else if (facilityName.startsWith("Food Farm")) {
+            return Color.LIGHTGREEN;
+        } else if (facilityName.startsWith("Steel Mill")) {
+            return Color.BROWN;
+        } else if (facilityName.startsWith("Food Market")) {
+            return Color.KHAKI;
+        } else {
+            // Default color for unknown facility types
+            return Color.PURPLE;
+        }
     }
 
     /**
