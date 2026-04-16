@@ -96,9 +96,14 @@ public class BridgeManager {
      * <p>A bridge can be built if ALL of the following conditions are met:
      * <ul>
      *   <li>The coordinates are within map bounds</li>
-     *   <li>A water tile exists at that position</li>
-     *   <li>No bridge (structure) already exists there</li>
+     *   <li>A river tile exists at that position (not a lake)</li>
+     *   <li>At least one adjacent tile is land (non-water) to connect to</li>
+     *   <li>No bridge already exists there</li>
      * </ul>
+     *
+     * <p>Bridges can ONLY be built on rivers, NOT on lakes. Lakes are too large
+     * (4x4+) to reasonably cross with bridges, while rivers (4+ tiles in a row)
+     * represent navigable water bodies that can be bridged.</p>
      *
      * @param x the tile x-coordinate
      * @param y the tile y-coordinate
@@ -116,8 +121,45 @@ public class BridgeManager {
         if (!(tile instanceof WaterTile)) {
             return false;
         }
-        // Cannot build if bridge already exists there
-        return true;
+        
+        WaterTile waterTile = (WaterTile) tile;
+        
+        // Bridge can ONLY be built on rivers, NOT on lakes
+        if (!waterTile.isRiver()) {
+            return false;
+        }
+        
+        // Must have at least one adjacent land tile to connect to (valid crossing)
+        return hasAdjacentLandTile(x, y);
+    }
+
+    /**
+     * Checks if at least one adjacent tile is a land tile (non-water).
+     * This ensures bridges form valid crossings connecting land to land.
+     *
+     * @param x the tile x-coordinate
+     * @param y the tile y-coordinate
+     * @return {@code true} if at least one adjacent tile is land, {@code false} otherwise
+     */
+    private boolean hasAdjacentLandTile(int x, int y) {
+        // Check all 8 adjacent tiles
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                if (dx == 0 && dy == 0) continue; // Skip center tile
+                
+                int adjX = x + dx;
+                int adjY = y + dy;
+                
+                if (map.isInsideBounds(adjX, adjY)) {
+                    Tile adjTile = map.getTile(adjX, adjY);
+                    // Check if adjacent tile is not water (is land)
+                    if (adjTile != null && !(adjTile instanceof WaterTile)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**

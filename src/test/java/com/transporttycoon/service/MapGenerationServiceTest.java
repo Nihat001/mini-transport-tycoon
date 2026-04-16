@@ -203,7 +203,7 @@ class MapGenerationServiceTest {
     void testRiversFromLowToHigh() {
         // Generate map and verify water distribution makes sense
         MapGenerationService service = new MapGenerationService();
-        GameMap map = service.generateMap(50, 50);
+        GameMap map = service.generateMap(40, 28);  // Large map size
         
         int waterTiles = 0;
         int totalTiles = 0;
@@ -217,10 +217,10 @@ class MapGenerationServiceTest {
             }
         }
         
-        // Should have reasonable water percentage (lakes + rivers = 5-25%)
+        // Should have reasonable water percentage (pre-shaped lake+river structures)
         double waterPercentage = (double) waterTiles / totalTiles;
-        assertTrue(waterPercentage > 0.02 && waterPercentage < 0.30,
-            "Water should be 2-30% of map. Got: " + String.format("%.2f", waterPercentage * 100) + "%");
+        assertTrue(waterPercentage > 0.01 && waterPercentage < 0.08,
+            "Water should be 1-8% of map. Got: " + String.format("%.2f", waterPercentage * 100) + "%");
     }
     
     @Test

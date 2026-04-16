@@ -35,6 +35,9 @@ public class WaterTile extends TerrainTile {
     /** Vehicle speed modifier for water (0.0 = not traversable). */
     private static final double SPEED_MODIFIER = 0.0;
 
+    /** Whether this water tile is part of a river (true) or lake (false). */
+    private boolean isRiver = false;
+
     /**
      * Creates a water tile at the given coordinates.
      *
@@ -43,6 +46,24 @@ public class WaterTile extends TerrainTile {
      */
     public WaterTile(int x, int y) {
         super(x, y, TileType.WATER);
+    }
+
+    /**
+     * Sets whether this water tile is part of a river.
+     * 
+     * @param isRiver true if this is a river tile, false if it's a lake tile
+     */
+    public void setIsRiver(boolean isRiver) {
+        this.isRiver = isRiver;
+    }
+
+    /**
+     * Gets whether this water tile is part of a river.
+     * 
+     * @return true if this is a river tile, false if it's a lake tile
+     */
+    public boolean isRiver() {
+        return isRiver;
     }
 
     /**
