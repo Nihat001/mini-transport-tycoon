@@ -54,6 +54,7 @@ class BridgeManagerTest {
                 if ((x + y) % 2 == 0) {
                     gameMap.setTile(x, y, new PlainTile(x, y));
                 } else {
+                    // Water tiles must be marked as rivers to allow bridge building
                     WaterTile waterTile = new WaterTile(x, y);
                     waterTile.setIsRiver(true);
                     gameMap.setTile(x, y, waterTile);
@@ -151,6 +152,79 @@ class BridgeManagerTest {
         
         // Try to build another on same spot
         assertFalse(bridgeManager.canBuildBridge(1, 0));
+    }
+
+    // === Valid Bridge Placement Tests (M3-20) ===
+
+    @Test
+    void canBuildBridgeOnRiverAdjacentToLand() {
+        // Setup: Create a river crossing with water and adjacent land
+        gameMap.setTile(0, 0, new PlainTile(0, 0));  // Land
+        WaterTile riverTile = new WaterTile(1, 0);
+        riverTile.setIsRiver(true);  // Mark as river, not lake
+        gameMap.setTile(1, 0, riverTile);
+        
+        // Bridge can be built on river tile adjacent to land
+        assertTrue(bridgeManager.canBuildBridge(1, 0));
+    }
+
+    @Test
+    void cannotBuildBridgeOnLakeTile() {
+        // Setup: Create a lake tile (connected water body)
+        PlainTile landTile = new PlainTile(0, 0);
+        gameMap.setTile(0, 0, landTile);  // Land next to water
+        
+        WaterTile lakeTile = new WaterTile(1, 0);
+        lakeTile.setIsRiver(false);  // Mark as lake, not river
+        gameMap.setTile(1, 0, lakeTile);
+        
+        // Bridge CANNOT be built on lake tile
+        assertFalse(bridgeManager.canBuildBridge(1, 0));
+    }
+
+    @Test
+    void cannotBuildBridgeInOpenWaterWithNoAdjacentLand() {
+        // Setup: Create open water (all surrounding tiles are water)
+        for (int x = 0; x < 3; x++) {
+            for (int y = 0; y < 3; y++) {
+                WaterTile tile = new WaterTile(x, y);
+                tile.setIsRiver(true);  // Mark as river
+                gameMap.setTile(x, y, tile);
+            }
+        }
+        
+        // Bridge cannot be built in middle of open water (no adjacent land)
+        assertFalse(bridgeManager.canBuildBridge(1, 1));
+    }
+
+    @Test
+    void bridgeCanConnectMultipleLandTilesOnRiver() {
+        // Setup: River tile surrounded by land on multiple sides
+        gameMap.setTile(0, 1, new PlainTile(0, 1));  // Left land
+        gameMap.setTile(2, 1, new PlainTile(2, 1));  // Right land
+        
+        WaterTile riverTile = new WaterTile(1, 1);
+        riverTile.setIsRiver(true);  // Mark as river
+        gameMap.setTile(1, 1, riverTile);
+        
+        // Bridge can be built since river connects to land
+        assertTrue(bridgeManager.canBuildBridge(1, 1));
+    }
+
+    @Test
+    void riverBridgePlacementRequiresAtLeastOneLandTile() {
+        // Setup: River tile with only one adjacent land tile
+        gameMap.setTile(0, 0, new PlainTile(0, 0));  // Single land tile
+        
+        WaterTile riverTile = new WaterTile(1, 0);
+        riverTile.setIsRiver(true);  // Mark as river
+        gameMap.setTile(1, 0, riverTile);
+        
+        gameMap.setTile(1, 1, new WaterTile(1, 1));  // Water tile
+        gameMap.setTile(0, 1, new WaterTile(0, 1));  // Water tile
+        
+        // Bridge can be built with at least one adjacent land (diagonal counts)
+        assertTrue(bridgeManager.canBuildBridge(1, 0));
     }
 
     // === Bridge Existence Tests ===

@@ -135,16 +135,7 @@ public class GameMap {
         if (roads[y][x]) {
             return false;
         }
-        if (garages.stream().anyMatch(g -> g.getX() == x && g.getY() == y)) {
-            return false;
-        }
-        if (stops.stream().anyMatch(s -> (int) s.getPositionX() == x && (int) s.getPositionY() == y)) {
-            return false;
-        }
-        if (cities.stream().anyMatch(c -> c.contains(x, y))) {
-            return false;
-        }
-        return facilities.stream().noneMatch(f -> f.contains(x, y));
+        return !isTileOccupied(x, y);
     }
 
     /**
@@ -192,16 +183,7 @@ public class GameMap {
         if (tile == null || !tile.isBuildable() || roads[y][x]) {
             return false;
         }
-        if (garages.stream().anyMatch(garage -> garage.getX() == x && garage.getY() == y)) {
-            return false;
-        }
-        if (stops.stream().anyMatch(s -> (int) s.getPositionX() == x && (int) s.getPositionY() == y)) {
-            return false;
-        }
-        if (cities.stream().anyMatch(c -> c.contains(x, y))) {
-            return false;
-        }
-        return facilities.stream().noneMatch(f -> f.contains(x, y));
+        return !isTileOccupied(x, y);
     }
 
     /**
@@ -425,16 +407,7 @@ public class GameMap {
         if (roads[y][x]) {
             return false;
         }
-        if (garages.stream().anyMatch(g -> g.getX() == x && g.getY() == y)) {
-            return false;
-        }
-        if (stops.stream().anyMatch(s -> (int) s.getPositionX() == x && (int) s.getPositionY() == y)) {
-            return false;
-        }
-        if (cities.stream().anyMatch(c -> c.contains(x, y))) {
-            return false;
-        }
-        return facilities.stream().noneMatch(f -> f.contains(x, y));
+        return !isTileOccupied(x, y);
     }
 
     /**
@@ -448,6 +421,26 @@ public class GameMap {
             throw new IllegalArgumentException("Stop cannot be null");
         }
         stops.add(stop);
+    }
+
+    /**
+     * Checks whether the given tile is occupied by a garage, stop, city, or facility.
+     *
+     * @param x the tile x-coordinate
+     * @param y the tile y-coordinate
+     * @return {@code true} if the tile is occupied by any structure
+     */
+    public boolean isTileOccupied(int x, int y) {
+        if (garages.stream().anyMatch(g -> g.getX() == x && g.getY() == y)) {
+            return true;
+        }
+        if (stops.stream().anyMatch(s -> (int) s.getPositionX() == x && (int) s.getPositionY() == y)) {
+            return true;
+        }
+        if (cities.stream().anyMatch(c -> c.contains(x, y))) {
+            return true;
+        }
+        return facilities.stream().anyMatch(f -> f.contains(x, y));
     }
 
     private void validateCoordinates(int x, int y) {

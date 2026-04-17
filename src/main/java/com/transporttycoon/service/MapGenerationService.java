@@ -32,6 +32,11 @@ public class MapGenerationService {
     private static final int NOISE_SCALE = 8;
     private static final int OCTAVES = 2;
     
+    // Water body classification constants (M3-20)
+    private static final int MIN_RIVER_SIZE = 5;       // Minimum tiles for a river
+    private static final int MIN_LAKE_SIZE = 15;      // Minimum tiles for a lake
+    private static final float RIVER_ELONGATION_THRESHOLD = 1.0f; // Rivers are elongated (even slightly elongated water = river)
+    
     // City generation constants
     private static final int MIN_CITY_SIZE = 1;
     private static final int MAX_CITY_SIZE = 3;
@@ -48,8 +53,8 @@ public class MapGenerationService {
     private int mapHeight;
     private float[][] elevationMap;
     private boolean[][] isWater;
-    private boolean[][] isRiverTile;
     private boolean[][] isForest;
+    private boolean[][] isRiver;  // Track which water tiles are rivers (vs lakes)
     private List<City> generatedCities;
     private List<IndustrialFacility> generatedFacilities;
 
@@ -83,8 +88,8 @@ public class MapGenerationService {
         this.mapWidth = width;
         this.mapHeight = height;
         this.isWater = new boolean[height][width];
-        this.isRiverTile = new boolean[height][width];
         this.isForest = new boolean[height][width];
+        this.isRiver = new boolean[height][width];  // Initialize river tracking
         this.generatedCities = new ArrayList<>();
         this.generatedFacilities = new ArrayList<>();
         
@@ -93,6 +98,9 @@ public class MapGenerationService {
         
         // Carve out lakes and rivers
         generateWaterFeatures();
+        
+        // Identify which water bodies are rivers vs lakes (M3-20)
+        classifyWaterBodies();
         
         // Generate forest clusters at appropriate elevations
         generateForests();
@@ -202,105 +210,210 @@ public class MapGenerationService {
     }
 
     /**
-     * Generates water features using pre-shaped structures for lakes and rivers.
+     * Generates lakes as connected water regions and rivers.
+     * Uses COMBINED lake+river templates where rivers flow from lakes.
      */
     private void generateWaterFeatures() {
-        placeLakes();
-        placeRivers();
+        // Place combined lake+river units (lake part is NOT river, river part IS river)
+        placeCombinedLakeRiverUnits();
     }
 
-    // Pre-shaped lake templates (relative x,y offsets)
-    private static final int[][][] LAKE_SHAPES = {
-        // 3x2 rectangle
-        {{0,0},{1,0},{2,0},{0,1},{1,1},{2,1}},
-        // 2x3 rectangle
-        {{0,0},{1,0},{0,1},{1,1},{0,2},{1,2}},
-        // 4x2 rectangle
-        {{0,0},{1,0},{2,0},{3,0},{0,1},{1,1},{2,1},{3,1}},
-        // L-shape
-        {{0,0},{1,0},{2,0},{0,1},{0,2}},
-        // T-shape
-        {{0,0},{1,0},{2,0},{1,1},{1,2}},
-        // 2x2 square
-        {{0,0},{1,0},{0,1},{1,1}},
-        // 3x3 square
-        {{0,0},{1,0},{2,0},{0,1},{1,1},{2,1},{0,2},{1,2},{2,2}},
+    /**
+     * Pre-shaped lake+river structures.
+     * Each structure: { lakeTileCount, lakeX1,lakeY1, ..., riverX1,riverY1, ... }
+     * First value = number of LAKE TILES (not coords). Lake coords come first, then river coords.
+     * Lakes = compact blobs (2x2, 2x3 etc)
+     * Rivers = thin 1-tile-wide lines flowing from the lake
+     */
+    private static final int[][][] WATER_STRUCTURES = {
+        // Structure 1: 2x2 lake, river flows RIGHT (4 tiles long)
+        // Lake: (0,0)(1,0)(0,1)(1,1) — compact 2x2 square
+        // River: (2,0)(3,0)(4,0)(5,0) — thin line going right
+        { {4}, // lakeTileCount
+          {0,0, 1,0, 0,1, 1,1},           // lake coords
+          {2,0, 3,0, 4,0, 5,0} },         // river coords
+
+        // Structure 2: 2x2 lake, river flows DOWN (4 tiles long)
+        { {4},
+          {0,0, 1,0, 0,1, 1,1},
+          {0,2, 0,3, 0,4, 0,5} },
+
+        // Structure 3: 2x2 lake, river flows LEFT (4 tiles long)
+        { {4},
+          {0,0, 1,0, 0,1, 1,1},
+          {-1,0, -2,0, -3,0, -4,0} },
+
+        // Structure 4: 2x2 lake, river flows UP (4 tiles long)
+        { {4},
+          {0,0, 1,0, 0,1, 1,1},
+          {0,-1, 0,-2, 0,-3, 0,-4} },
+
+        // Structure 5: 2x3 lake (wider), river flows RIGHT then bends DOWN
+        { {6},
+          {0,0, 1,0, 2,0, 0,1, 1,1, 2,1},
+          {3,1, 4,1, 5,1, 5,2, 5,3} },
+
+        // Structure 6: 3x2 lake (tall), river flows DOWN then bends RIGHT
+        { {6},
+          {0,0, 1,0, 0,1, 1,1, 0,2, 1,2},
+          {1,3, 1,4, 2,4, 3,4, 4,4} },
     };
 
     /**
-     * Places pre-shaped lake structures at random positions on the map.
+     * Places pre-shaped lake+river structures at random positions on the map.
      */
-    private void placeLakes() {
-        int lakeCount = Math.max(1, (mapWidth * mapHeight) / 150);
+    private void placeCombinedLakeRiverUnits() {
+        int unitsToPlace = Math.max(2, (mapWidth * mapHeight) / 2000);
+        int unitsPlaced = 0;
+        int attempts = 0;
+        int maxAttempts = unitsToPlace * 30;
 
-        for (int i = 0; i < lakeCount; i++) {
-            int[][] shape = LAKE_SHAPES[random.nextInt(LAKE_SHAPES.length)];
-            int startX = random.nextInt(mapWidth);
-            int startY = random.nextInt(mapHeight);
+        while (unitsPlaced < unitsToPlace && attempts < maxAttempts) {
+            attempts++;
 
-            boolean fits = true;
-            for (int[] tile : shape) {
-                int tx = startX + tile[0];
-                int ty = startY + tile[1];
-                if (!isValid(tx, ty) || isWater[ty][tx]) {
-                    fits = false;
-                    break;
-                }
+            // Pick random structure
+            int[][] structure = WATER_STRUCTURES[random.nextInt(WATER_STRUCTURES.length)];
+            int[] lakeCoords = structure[1];
+            int[] riverCoords = structure[2];
+
+            // Pick random position with margins
+            int margin = 6;
+            int centerX = margin + random.nextInt(Math.max(1, mapWidth - 2 * margin));
+            int centerY = margin + random.nextInt(Math.max(1, mapHeight - 2 * margin));
+
+            // Check if all tiles can be placed
+            if (canPlaceStructure(centerX, centerY, lakeCoords, riverCoords)) {
+                placeStructure(centerX, centerY, lakeCoords, riverCoords);
+                unitsPlaced++;
             }
+        }
+    }
 
-            if (fits) {
-                for (int[] tile : shape) {
-                    int tx = startX + tile[0];
-                    int ty = startY + tile[1];
-                    isWater[ty][tx] = true;
-                    isRiverTile[ty][tx] = false;
-                }
+    private boolean canPlaceStructure(int cx, int cy, int[] lakeCoords, int[] riverCoords) {
+        for (int i = 0; i < lakeCoords.length; i += 2) {
+            int x = cx + lakeCoords[i];
+            int y = cy + lakeCoords[i + 1];
+            if (!isValid(x, y) || isWater[y][x] || isForest[y][x]) return false;
+        }
+        for (int i = 0; i < riverCoords.length; i += 2) {
+            int x = cx + riverCoords[i];
+            int y = cy + riverCoords[i + 1];
+            if (!isValid(x, y) || isWater[y][x] || isForest[y][x]) return false;
+        }
+        return true;
+    }
+
+    private void placeStructure(int cx, int cy, int[] lakeCoords, int[] riverCoords) {
+        // Place lake tiles (NOT river)
+        for (int i = 0; i < lakeCoords.length; i += 2) {
+            int x = cx + lakeCoords[i];
+            int y = cy + lakeCoords[i + 1];
+            if (isValid(x, y)) {
+                isWater[y][x] = true;
+                isRiver[y][x] = false;
+            }
+        }
+        // Place river tiles (thin line, marked as river)
+        for (int i = 0; i < riverCoords.length; i += 2) {
+            int x = cx + riverCoords[i];
+            int y = cy + riverCoords[i + 1];
+            if (isValid(x, y)) {
+                isWater[y][x] = true;
+                isRiver[y][x] = true;
             }
         }
     }
 
     /**
-     * Places pre-shaped river structures that meander across the map.
-     * Rivers are single-tile-wide lines (horizontal or vertical) with slight curves.
+     * Deprecated: Lakes are now placed as pre-defined templates.
      */
-    private void placeRivers() {
-        int riverCount = Math.max(1, Math.min(mapWidth, mapHeight) / 8);
+    private void expandLakes() {
+    }
 
-        for (int i = 0; i < riverCount; i++) {
-            boolean horizontal = random.nextBoolean();
+    /**
+     * Deprecated: Lakes are now created with compact shapes.
+     */
+    private void expandLakeRegion(int startX, int startY, boolean[][] visited) {
+    }
 
-            if (horizontal) {
-                int y = random.nextInt(mapHeight);
-                int startX = random.nextInt(Math.max(1, mapWidth / 2));
-                int length = mapWidth / 3 + random.nextInt(Math.max(1, mapWidth / 3));
+    /**
+     * Deprecated: Rivers are now generated from lakes.
+     */
+    private void generateRivers() {
+    }
 
-                for (int dx = 0; dx < length; dx++) {
-                    int x = startX + dx;
-                    if (isValid(x, y)) {
-                        isWater[y][x] = true;
-                        isRiverTile[y][x] = true;
-                    }
-                    if (random.nextDouble() < 0.3) {
-                        y = Math.max(0, Math.min(mapHeight - 1, y + (random.nextBoolean() ? 1 : -1)));
-                    }
-                }
-            } else {
-                int x = random.nextInt(mapWidth);
-                int startY = random.nextInt(Math.max(1, mapHeight / 2));
-                int length = mapHeight / 3 + random.nextInt(Math.max(1, mapHeight / 3));
+    /**
+     * Classifies water bodies as either rivers or lakes (M3-20).
+     * With template-based generation, rivers are explicitly marked during placement.
+     */
+    private void classifyWaterBodies() {
+    }
 
-                for (int dy = 0; dy < length; dy++) {
-                    int y = startY + dy;
-                    if (isValid(x, y)) {
-                        isWater[y][x] = true;
-                        isRiverTile[y][x] = true;
-                    }
-                    if (random.nextDouble() < 0.3) {
-                        x = Math.max(0, Math.min(mapWidth - 1, x + (random.nextBoolean() ? 1 : -1)));
-                    }
+    /**
+     * Finds all connected water tiles starting from a given position.
+     */
+    private List<int[]> getRiverCandidates(int startX, int startY, boolean[][] visited) {
+        List<int[]> tiles = new ArrayList<>();
+        Queue<int[]> queue = new LinkedList<>();
+        
+        queue.add(new int[]{startX, startY});
+        visited[startY][startX] = true;
+        
+        while (!queue.isEmpty()) {
+            int[] pos = queue.poll();
+            int x = pos[0];
+            int y = pos[1];
+            tiles.add(new int[]{x, y});
+            
+            int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
+            for (int[] dir : directions) {
+                int nx = x + dir[0];
+                int ny = y + dir[1];
+                
+                if (isValid(nx, ny) && isWater[ny][nx] && !visited[ny][nx]) {
+                    visited[ny][nx] = true;
+                    queue.add(new int[]{nx, ny});
                 }
             }
         }
+        
+        return tiles;
+    }
+
+    /**
+     * Determines if a water body is a river based on size and elongation (M3-20).
+     */
+    private boolean isRiverBody(List<int[]> waterTiles) {
+        if (waterTiles.isEmpty()) {
+            return false;
+        }
+        
+        int size = waterTiles.size();
+        
+        // Too small to be river - discard
+        if (size < MIN_RIVER_SIZE) {
+            return false;
+        }
+        
+        // Calculate bounding box dimensions
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
+        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        
+        for (int[] tile : waterTiles) {
+            int x = tile[0];
+            int y = tile[1];
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y);
+        }
+        
+        int boundWidth = maxX - minX + 1;
+        int boundHeight = maxY - minY + 1;
+        float elongation = Math.max(boundWidth, boundHeight) / (float) Math.min(boundWidth, boundHeight);
+        
+        // RIVER if elongated, LAKE if compact
+        return elongation >= RIVER_ELONGATION_THRESHOLD;
     }
 
     /**
@@ -654,7 +767,8 @@ public class MapGenerationService {
     private Tile createTerrainTile(int x, int y) {
         if (isWater[y][x]) {
             WaterTile waterTile = new WaterTile(x, y);
-            waterTile.setIsRiver(isRiverTile[y][x]);
+            // Set whether this water tile is a river or lake
+            waterTile.setIsRiver(isRiver[y][x]);
             return waterTile;
         }
         

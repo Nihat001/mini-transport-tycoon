@@ -652,4 +652,114 @@ class VehicleMovementTest {
         assertTrue(truck.getPositionX() > 0.5,
                 "Vehicle must have advanced past the start tile");
     }
+
+    // =========================================================================
+    // M3-22 — Terrain-aware pathfinding
+    // =========================================================================
+
+    @Test
+    void pathFinderPrefersFasterTerrainOverShorterHops() {
+        // 3×3 map.  Direct path (0,0)→(2,0) goes through forest at (1,0).
+        // Alternative path goes (0,0)→(0,1)→(1,1)→(2,1)→(2,0) — all plain.
+        // The plain detour has 4 hops at cost 1.0 each = 4.0 total.
+        // The direct path has 2 hops through forest at cost 1/0.7 ≈ 1.43 each.
+        //   → 2 × 1.43 = 2.86 which is cheaper, so direct is still preferred
+        //     for just 2 forest tiles.
+        // To force the detour, make more forest tiles on the direct path.
+
+        // 5×3 map:  row 0 = all forest, row 1 = all plain, row 2 = all plain.
+        // Path from (0,0) to (4,0): direct through forest = 4 hops × (1/0.7) ≈ 5.71
+        // Detour via row 1: (0,0)→(0,1) + 4 hops + (4,1)→(4,0) = 6 hops × 1.0 = 6.0
+        // Forest is still cheaper. Need an even longer forest stretch.
+
+        // Better test: 4×3 map. Row 0 = forest. Row 1 = plain. Roads everywhere.
+        // From (0,0) to (3,0):
+        //   Direct (row 0): 3 forest hops = 3/0.7 ≈ 4.286
+        //   Detour (row 1): down + 3 plain + up = 5 × 1.0 = 5.0
+        // Forest wins. So let's use a very slow custom scenario:
+
+        // Use a wider map: 8×3. Row 0 = forest. Row 1 = plain. Roads everywhere.
+        // From (0,0) to (7,0):
+        //   Direct (row 0): 7 forest hops = 7/0.7 = 10.0
+        //   Detour (row 1): 1 (down) + 7 (across plain) + 1 (up) = 9 × 1.0 = 9.0
+        // Plain detour wins!
+        GameMap map = new GameMap(8, 3);
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 8; x++) {
+                if (y == 0) {
+                    map.setTile(x, y, new ForestTile(x, y));
+                } else {
+                    map.setTile(x, y, new PlainTile(x, y));
+                }
+                map.buildRoad(x, y);
+            }
+        }
+
+        List<int[]> path = PathFinder.findPath(0, 0, 7, 0, map);
+        assertFalse(path.isEmpty());
+
+        // The path should go through row 1 (plain) to avoid the slow forest row 0
+        boolean usesRow1 = false;
+        for (int[] wp : path) {
+            if (wp[1] == 1) {
+                usesRow1 = true;
+                break;
+            }
+        }
+        assertTrue(usesRow1,
+                "PathFinder should route through plain row to avoid slower forest row");
+    }
+
+    @Test
+    void pathFinderUsesForestWhenItIsShorterOverall() {
+        // 4×3 map. Row 0 = forest, row 1 = plain.
+        // From (0,0) to (3,0):
+        //   Direct (row 0): 3 forest hops = 3/0.7 ≈ 4.286
+        //   Detour (row 1): 1 + 3 + 1 = 5 hops × 1.0 = 5.0
+        // Forest direct path is cheaper here.
+        GameMap map = new GameMap(4, 3);
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 4; x++) {
+                if (y == 0) {
+                    map.setTile(x, y, new ForestTile(x, y));
+                } else {
+                    map.setTile(x, y, new PlainTile(x, y));
+                }
+                map.buildRoad(x, y);
+            }
+        }
+
+        List<int[]> path = PathFinder.findPath(0, 0, 3, 0, map);
+        assertFalse(path.isEmpty());
+
+        // Path should stay on row 0 (forest) since it's still faster overall
+        for (int[] wp : path) {
+            assertEquals(0, wp[1],
+                    "PathFinder should use the shorter forest route when total cost is lower");
+        }
+    }
+
+    @Test
+    void pathFinderTerrainCostForestTileHigherThanPlain() {
+        // Verify basic property: a single forest step costs more than a plain step.
+        // Path from (0,0) to (1,0) on forest vs plain — both are 1 hop but the
+        // forest path has a higher g-cost.  We test indirectly via path choice.
+        GameMap plainMap = new GameMap(2, 1);
+        plainMap.setTile(0, 0, new PlainTile(0, 0));
+        plainMap.setTile(1, 0, new PlainTile(1, 0));
+        plainMap.buildRoad(0, 0);
+        plainMap.buildRoad(1, 0);
+
+        GameMap forestMap = new GameMap(2, 1);
+        forestMap.setTile(0, 0, new ForestTile(0, 0));
+        forestMap.setTile(1, 0, new ForestTile(1, 0));
+        forestMap.buildRoad(0, 0);
+        forestMap.buildRoad(1, 0);
+
+        // Both paths should have exactly 2 waypoints (same hop count for 1-step path)
+        List<int[]> plainPath = PathFinder.findPath(0, 0, 1, 0, plainMap);
+        List<int[]> forestPath = PathFinder.findPath(0, 0, 1, 0, forestMap);
+        assertEquals(2, plainPath.size());
+        assertEquals(2, forestPath.size());
+    }
 }

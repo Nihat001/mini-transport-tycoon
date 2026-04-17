@@ -38,6 +38,7 @@ import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleStatus;
 import com.transporttycoon.model.vehicle.VehicleType;
+import com.transporttycoon.model.road.BridgeManager;
 import com.transporttycoon.service.ConstructionCostManager;
 import com.transporttycoon.service.DeliveryIncomeCalculator;
 import com.transporttycoon.service.MapGenerationService;

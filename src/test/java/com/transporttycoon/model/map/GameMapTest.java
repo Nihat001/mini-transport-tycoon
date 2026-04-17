@@ -281,6 +281,169 @@ class GameMapTest {
         assertFalse(facility.overlaps(city));
     }
 
+    // =========================================================================
+    // M3-21 — Occupied tile checks for roads, garages, stops
+    // =========================================================================
+
+    @Test
+    void cannotBuildRoadOnCityTile() {
+        GameMap gameMap = new GameMap(10, 10);
+        fillWithPlainTiles(gameMap);
+        City city = new City(2, 2, 3, 3, "TestCity");
+        gameMap.addCity(city);
+
+        assertFalse(gameMap.canBuildRoad(2, 2));
+        assertFalse(gameMap.canBuildRoad(4, 4));
+        assertTrue(gameMap.canBuildRoad(1, 1));
+        assertTrue(gameMap.canBuildRoad(5, 5));
+    }
+
+    @Test
+    void cannotBuildRoadOnFacilityTile() {
+        GameMap gameMap = new GameMap(10, 10);
+        fillWithPlainTiles(gameMap);
+        IndustrialFacility facility = new IndustrialFacility(
+                3, 3, 2, 2, "Factory",
+                EnumSet.of(GoodsType.COAL), Set.of());
+        gameMap.addFacility(facility);
+
+        assertFalse(gameMap.canBuildRoad(3, 3));
+        assertFalse(gameMap.canBuildRoad(4, 4));
+        assertTrue(gameMap.canBuildRoad(2, 2));
+        assertTrue(gameMap.canBuildRoad(5, 5));
+    }
+
+    @Test
+    void cannotBuildRoadOnStopTile() {
+        GameMap gameMap = new GameMap(5, 5);
+        fillWithPlainTiles(gameMap);
+        Stop stop = new Stop("s1", "Stop1", 2, 2, StopType.NEUTRAL);
+        gameMap.addStop(stop);
+
+        assertFalse(gameMap.canBuildRoad(2, 2));
+        assertTrue(gameMap.canBuildRoad(1, 1));
+    }
+
+    @Test
+    void cannotPlaceGarageOnRoad() {
+        GameMap gameMap = new GameMap(5, 5);
+        fillWithPlainTiles(gameMap);
+        gameMap.buildRoad(2, 2);
+
+        assertFalse(gameMap.canPlaceGarage(2, 2));
+    }
+
+    @Test
+    void cannotPlaceGarageOnCityTile() {
+        GameMap gameMap = new GameMap(10, 10);
+        fillWithPlainTiles(gameMap);
+        City city = new City(3, 3, 2, 2, "CityG");
+        gameMap.addCity(city);
+
+        assertFalse(gameMap.canPlaceGarage(3, 3));
+        assertTrue(gameMap.canPlaceGarage(2, 2));
+    }
+
+    @Test
+    void cannotPlaceGarageOnFacilityTile() {
+        GameMap gameMap = new GameMap(10, 10);
+        fillWithPlainTiles(gameMap);
+        IndustrialFacility facility = new IndustrialFacility(
+                1, 1, 2, 2, "Mine",
+                EnumSet.of(GoodsType.COAL), Set.of());
+        gameMap.addFacility(facility);
+
+        assertFalse(gameMap.canPlaceGarage(1, 1));
+        assertTrue(gameMap.canPlaceGarage(0, 0));
+    }
+
+    @Test
+    void cannotPlaceGarageOnStopTile() {
+        GameMap gameMap = new GameMap(5, 5);
+        fillWithPlainTiles(gameMap);
+        Stop stop = new Stop("s2", "Stop2", 1, 1, StopType.NEUTRAL);
+        gameMap.addStop(stop);
+
+        assertFalse(gameMap.canPlaceGarage(1, 1));
+    }
+
+    @Test
+    void cannotPlaceStopOnRoad() {
+        GameMap gameMap = new GameMap(5, 5);
+        fillWithPlainTiles(gameMap);
+        gameMap.buildRoad(3, 3);
+
+        assertFalse(gameMap.canPlaceStop(3, 3));
+    }
+
+    @Test
+    void cannotPlaceStopOnGarageTile() {
+        GameMap gameMap = new GameMap(5, 5);
+        fillWithPlainTiles(gameMap);
+        Garage garage = new Garage("G2", 2, 2, 5);
+        gameMap.placeGarage(garage);
+
+        assertFalse(gameMap.canPlaceStop(2, 2));
+    }
+
+    @Test
+    void cannotPlaceStopOnCityTile() {
+        GameMap gameMap = new GameMap(10, 10);
+        fillWithPlainTiles(gameMap);
+        City city = new City(4, 4, 2, 2, "CityS");
+        gameMap.addCity(city);
+
+        assertFalse(gameMap.canPlaceStop(4, 4));
+        assertTrue(gameMap.canPlaceStop(3, 3));
+    }
+
+    @Test
+    void cannotPlaceStopOnFacilityTile() {
+        GameMap gameMap = new GameMap(10, 10);
+        fillWithPlainTiles(gameMap);
+        IndustrialFacility facility = new IndustrialFacility(
+                5, 5, 2, 2, "Mill",
+                EnumSet.of(GoodsType.FOOD), Set.of());
+        gameMap.addFacility(facility);
+
+        assertFalse(gameMap.canPlaceStop(5, 5));
+        assertTrue(gameMap.canPlaceStop(4, 4));
+    }
+
+    @Test
+    void isTileOccupiedReturnsFalseForEmptyTile() {
+        GameMap gameMap = new GameMap(5, 5);
+        fillWithPlainTiles(gameMap);
+
+        assertFalse(gameMap.isTileOccupied(2, 2));
+    }
+
+    @Test
+    void isTileOccupiedReturnsTrueForAllStructureTypes() {
+        GameMap gameMap = new GameMap(10, 10);
+        fillWithPlainTiles(gameMap);
+
+        Garage garage = new Garage("G3", 0, 0, 5);
+        gameMap.placeGarage(garage);
+        assertTrue(gameMap.isTileOccupied(0, 0));
+
+        Stop stop = new Stop("s3", "Stop3", 1, 0, StopType.NEUTRAL);
+        gameMap.addStop(stop);
+        assertTrue(gameMap.isTileOccupied(1, 0));
+
+        City city = new City(3, 3, 2, 2, "OccCity");
+        gameMap.addCity(city);
+        assertTrue(gameMap.isTileOccupied(3, 3));
+        assertTrue(gameMap.isTileOccupied(4, 4));
+
+        IndustrialFacility facility = new IndustrialFacility(
+                6, 6, 2, 2, "OccFac",
+                EnumSet.of(GoodsType.STEEL), Set.of());
+        gameMap.addFacility(facility);
+        assertTrue(gameMap.isTileOccupied(6, 6));
+        assertTrue(gameMap.isTileOccupied(7, 7));
+    }
+
     private static void fillWithPlainTiles(GameMap gameMap) {
         for (int y = 0; y < gameMap.getHeight(); y++) {
             for (int x = 0; x < gameMap.getWidth(); x++) {
