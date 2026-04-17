@@ -1,6 +1,7 @@
 package com.transporttycoon.engine;
 
 import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.model.tile.Tile;
 
 import java.util.Collections;
 import java.util.Comparator;
@@ -99,7 +100,7 @@ public class PathFinder {
                     continue;
                 }
 
-                double newG = current.g + 1.0;
+                double newG = current.g + terrainCost(nx, ny, map);
                 Node existing = visited.get(nKey);
                 if (existing == null || newG < existing.g) {
                     Node next = new Node(nx, ny, newG, heuristic(nx, ny, endX, endY), current);
@@ -110,6 +111,22 @@ public class PathFinder {
         }
 
         return Collections.emptyList();
+    }
+
+    /**
+     * Returns the traversal cost for entering the tile at (x, y).
+     *
+     * <p>The cost is inversely proportional to the tile's speed modifier so that
+     * slower terrain (e.g. forest at 0.7×) produces a higher cost and the A*
+     * algorithm favours faster routes over merely shorter ones.</p>
+     */
+    private static double terrainCost(int x, int y, GameMap map) {
+        Tile tile = map.getTile(x, y);
+        if (tile == null) {
+            return 1.0;
+        }
+        double speed = tile.getSpeedModifier();
+        return (speed > 0.0) ? 1.0 / speed : Double.MAX_VALUE;
     }
 
     private static double heuristic(int x1, int y1, int x2, int y2) {
