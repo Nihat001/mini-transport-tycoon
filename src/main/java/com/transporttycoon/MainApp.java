@@ -23,6 +23,7 @@ import com.transporttycoon.model.facility.IndustrialFacility;
 import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
+import com.transporttycoon.model.road.BridgeManager;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
@@ -586,25 +587,28 @@ public class MainApp extends Application {
             }
 
             if (currentTool == BuildTool.ROAD) {
-                // Check if this is a water tile where we should build a bridge
+                // Try bridge first if it's a water tile
                 Tile clickedTile = gameMap.getTile(x, y);
-                if (clickedTile instanceof WaterTile && bridgeManager.canBuildBridge(x, y)) {
-                    double bridgeCost = bridgeManager.calculateBridgeCost(x, y);
-                    if (bridgeCost > player.getMoney()) {
-                        infoPanel.setError("Not enough money to build bridge. Cost: $"
-                                + (long) Math.ceil(bridgeCost));
+                if (clickedTile instanceof WaterTile waterTile) {
+                    if (waterTile.isRiver() && bridgeManager.canBuildBridge(x, y)) {
+                        double bridgeCost = BridgeManager.BRIDGE_COST;
+                        if (player.getMoney() < bridgeCost) {
+                            infoPanel.setError("Not enough money for bridge. Cost: $" + (long) bridgeCost);
+                            return;
+                        }
+                        bridgeManager.buildBridge(x, y, player);
+                        mapView.refresh();
+                        refreshMoneyLabel.run();
+                        refreshEconomyPanel.run();
+                        checkBankruptcy.run();
+                        if (gameOver.get()) {
+                            return;
+                        }
+                        infoPanel.setSuccess("Built bridge at " + x + "," + y
+                                + " (-$" + (long) bridgeCost + ")");
                         return;
                     }
-                    bridgeManager.buildBridge(x, y, player);
-                    mapView.refresh();
-                    refreshMoneyLabel.run();
-                    refreshEconomyPanel.run();
-                    checkBankruptcy.run();
-                    if (gameOver.get()) {
-                        return;
-                    }
-                    infoPanel.setSuccess("Built bridge at " + x + "," + y
-                            + " (-$" + (long) Math.ceil(bridgeCost) + ")");
+                    infoPanel.setError("Cannot build on " + (waterTile.isRiver() ? "river" : "lake") + " at " + x + "," + y);
                     return;
                 }
 

@@ -117,7 +117,7 @@ public class BridgeManager {
         if (tile == null) {
             return false;
         }
-        // Bridge can only be built on water tiles
+        // Bridge can only be built on river water tiles (not lakes)
         if (!(tile instanceof WaterTile)) {
             return false;
         }

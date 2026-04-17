@@ -46,24 +46,25 @@ public class WaterTile extends TerrainTile {
      */
     public WaterTile(int x, int y) {
         super(x, y, TileType.WATER);
+        this.isRiver = false;
     }
 
     /**
-     * Sets whether this water tile is part of a river.
-     * 
-     * @param isRiver true if this is a river tile, false if it's a lake tile
-     */
-    public void setIsRiver(boolean isRiver) {
-        this.isRiver = isRiver;
-    }
-
-    /**
-     * Gets whether this water tile is part of a river.
-     * 
-     * @return true if this is a river tile, false if it's a lake tile
+     * Returns whether this water tile is a river.
+     *
+     * @return {@code true} if river, {@code false} if lake
      */
     public boolean isRiver() {
         return isRiver;
+    }
+
+    /**
+     * Sets whether this water tile is a river.
+     *
+     * @param isRiver {@code true} for river, {@code false} for lake
+     */
+    public void setIsRiver(boolean isRiver) {
+        this.isRiver = isRiver;
     }
 
     /**

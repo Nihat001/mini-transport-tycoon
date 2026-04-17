@@ -379,4 +379,15 @@ public class IndustrialFacility {
         return !(getEndX() <= other.startX || startX >= other.getEndX()
                 || getEndY() <= other.startY || startY >= other.getEndY());
     }
+
+    /**
+     * Checks if this facility overlaps with a city.
+     *
+     * @param city the city to check
+     * @return true if this facility overlaps with the city, false otherwise
+     */
+    public boolean overlaps(City city) {
+        return !(getEndX() <= city.getStartX() || startX >= city.getEndX() ||
+                getEndY() <= city.getStartY() || startY >= city.getEndY());
+    }
 }

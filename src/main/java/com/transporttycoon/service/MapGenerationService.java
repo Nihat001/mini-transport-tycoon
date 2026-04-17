@@ -29,8 +29,6 @@ import java.util.Set;
  * </ul>
  */
 public class MapGenerationService {
-    private static final float BASE_WATER_THRESHOLD = 0.45f;
-    private static final float LAKE_EXPANSION_THRESHOLD = 0.35f;
     private static final int NOISE_SCALE = 8;
     private static final int OCTAVES = 2;
     
@@ -327,45 +325,32 @@ public class MapGenerationService {
     }
 
     /**
-     * Expands water regions to create larger, connected lakes.
+     * Deprecated: Lakes are now placed as pre-defined templates.
      */
     private void expandLakes() {
-        // Deprecated: Lakes are now placed as pre-defined templates
     }
 
     /**
-     * Expands a single lake region using BFS.
+     * Deprecated: Lakes are now created with compact shapes.
      */
     private void expandLakeRegion(int startX, int startY, boolean[][] visited) {
-        // Deprecated: Lakes are now created with compact shapes
     }
 
     /**
-     * Generates rivers that flow from high elevation to water bodies.
-     * Uses randomness to ensure variety on every map generation.
+     * Deprecated: Rivers are now generated from lakes.
      */
     private void generateRivers() {
-        // Deprecated: Rivers are now generated from lakes
     }
 
     /**
      * Classifies water bodies as either rivers or lakes (M3-20).
      * With template-based generation, rivers are explicitly marked during placement.
-     * This method just validates - it doesn't reclassify.
      */
     private void classifyWaterBodies() {
-        // Rivers are already marked during template placement in generateWaterFeatures()
-        // No need to reclassify - just leave as is
     }
 
     /**
      * Finds all connected water tiles starting from a given position.
-     * Uses flood fill to identify all tiles in a connected water component.
-     *
-     * @param startX starting x coordinate
-     * @param startY starting y coordinate
-     * @param visited array to track visited tiles (updated by this method)
-     * @return list of all connected water tiles as [x, y] pairs
      */
     private List<int[]> getRiverCandidates(int startX, int startY, boolean[][] visited) {
         List<int[]> tiles = new ArrayList<>();
@@ -380,7 +365,6 @@ public class MapGenerationService {
             int y = pos[1];
             tiles.add(new int[]{x, y});
             
-            // Check all 4 adjacent tiles
             int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
             for (int[] dir : directions) {
                 int nx = x + dir[0];
@@ -398,15 +382,6 @@ public class MapGenerationService {
 
     /**
      * Determines if a water body is a river based on size and elongation (M3-20).
-     * 
-     * <p>Classification:
-     * <ul>
-     *   <li>Elongated (length/width > 1.0): RIVER (can build bridges)</li>
-     *   <li>Compact (length/width <= 1.0): LAKE (cannot build bridges)</li>
-     * </ul>
-     *
-     * @param waterTiles list of [x, y] coordinates of water tiles
-     * @return true if this water body is classified as a river
      */
     private boolean isRiverBody(List<int[]> waterTiles) {
         if (waterTiles.isEmpty()) {

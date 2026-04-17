@@ -124,6 +124,15 @@ class BridgeManagerTest {
     }
 
     @Test
+    void cannotBuildBridgeOnLakeWaterTile() {
+        // Place a lake water tile (isRiver = false) and verify bridge cannot be built
+        WaterTile lakeTile = new WaterTile(0, 0);
+        lakeTile.setIsRiver(false);
+        gameMap.setTile(0, 0, lakeTile);
+        assertFalse(bridgeManager.canBuildBridge(0, 0));
+    }
+
+    @Test
     void cannotBuildBridgeOutOfBounds() {
         assertFalse(bridgeManager.canBuildBridge(-1, 0));
         assertFalse(bridgeManager.canBuildBridge(10, 0));
