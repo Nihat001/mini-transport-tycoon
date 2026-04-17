@@ -68,24 +68,6 @@ public class WaterTile extends TerrainTile {
     }
 
     /**
-     * Sets whether this water tile is part of a river.
-     * 
-     * @param isRiver true if this is a river tile, false if it's a lake tile
-     */
-    public void setIsRiver(boolean isRiver) {
-        this.isRiver = isRiver;
-    }
-
-    /**
-     * Gets whether this water tile is part of a river.
-     * 
-     * @return true if this is a river tile, false if it's a lake tile
-     */
-    public boolean isRiver() {
-        return isRiver;
-    }
-
-    /**
      * Water tiles are not buildable.
      *
      * <p>Roads, stops, garages, and other normal structures cannot be built on
