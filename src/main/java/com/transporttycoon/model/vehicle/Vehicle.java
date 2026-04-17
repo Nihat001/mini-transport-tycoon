@@ -42,6 +42,13 @@ public abstract class Vehicle {
      */
     private int routeDirection;
 
+    /** X-coordinate of the home garage where this vehicle was deployed from. */
+    private double homeGarageX;
+    /** Y-coordinate of the home garage where this vehicle was deployed from. */
+    private double homeGarageY;
+    /** Whether the vehicle is currently returning to its home garage after completing a linear route. */
+    private boolean returningToGarage;
+
     /**
      * Initialize a new vehicle with its properties.
      *
@@ -70,6 +77,9 @@ public abstract class Vehicle {
         this.vehicleStopIndex = 0;
         this.dwellTimeRemaining = 0.0;
         this.routeDirection = 1;
+        this.homeGarageX = x;
+        this.homeGarageY = y;
+        this.returningToGarage = false;
     }
 
     /**
@@ -218,6 +228,7 @@ public abstract class Vehicle {
         this.vehicleStopIndex = 0;
         this.dwellTimeRemaining = 0.0;
         this.routeDirection = 1;
+        this.returningToGarage = false;
     }
 
     // -------------------------------------------------------------------------
@@ -360,6 +371,42 @@ public abstract class Vehicle {
      */
     public void reverseDirection() {
         this.routeDirection = -this.routeDirection;
+    }
+
+    /**
+     * Returns the X-coordinate of the home garage.
+     */
+    public double getHomeGarageX() {
+        return homeGarageX;
+    }
+
+    /**
+     * Returns the Y-coordinate of the home garage.
+     */
+    public double getHomeGarageY() {
+        return homeGarageY;
+    }
+
+    /**
+     * Sets the home garage position.
+     */
+    public void setHomeGarage(double x, double y) {
+        this.homeGarageX = x;
+        this.homeGarageY = y;
+    }
+
+    /**
+     * Returns whether the vehicle is returning to its home garage.
+     */
+    public boolean isReturningToGarage() {
+        return returningToGarage;
+    }
+
+    /**
+     * Sets whether the vehicle is returning to its home garage.
+     */
+    public void setReturningToGarage(boolean returning) {
+        this.returningToGarage = returning;
     }
 
     /**

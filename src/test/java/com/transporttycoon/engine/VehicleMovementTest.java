@@ -250,7 +250,7 @@ class VehicleMovementTest {
 
     @Test
     void vehicleLinearRoutePingPongsNeverIdle() {
-        // Two-stop linear route. Vehicle travels from s0 to s1 and stops there (IDLE).
+        // Two-stop linear route. Vehicle travels from s0 to s1, then returns to garage.
         Truck truck = new Truck("t1", 0.5, 0.5);
         Route route = new Route("r1", "Short route", false);
         route.addStop(new Stop("s0", "Origin", 0.0, 0.0, StopType.NEUTRAL));
@@ -260,13 +260,13 @@ class VehicleMovementTest {
 
         VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
 
-        // 30 seconds is far more than needed to travel 2 tiles at speed 1.5
+        // 30 seconds is far more than needed to travel 2 tiles and back at speed 1.5
         for (int i = 0; i < 300; i++) {
             updater.accept(0.1);
         }
 
         assertEquals(VehicleStatus.IDLE, truck.getStatus(),
-                "Linear one-way vehicle must be IDLE after reaching its destination");
+                "Linear vehicle must be IDLE after returning to garage");
     }
 
     @Test
@@ -477,7 +477,7 @@ class VehicleMovementTest {
     @Test
     void linearRoutePingPongReverseAtEnd() {
         // 3-stop linear route: s0=(0,0), s1=(2,0), s2=(4,0)
-        // Vehicle travels forward 0→1→2 and stops permanently at s2 (IDLE).
+        // Vehicle travels forward 0→1→2, then returns to garage at (0,0) and goes IDLE.
         Truck truck = new Truck("t1", 0.5, 0.5);
         Route route = new Route("r1", "OneWay", false);
         route.addStop(new Stop("s0", "A", 0.0, 0.0, StopType.NEUTRAL));
@@ -488,18 +488,18 @@ class VehicleMovementTest {
 
         VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
 
-        // 50 seconds is far more than needed to travel 4 tiles at speed 1.5
+        // 50 seconds is far more than needed to travel 4 tiles and back at speed 1.5
         for (int i = 0; i < 500; i++) {
             updater.accept(0.1);
         }
 
         assertEquals(VehicleStatus.IDLE, truck.getStatus(),
-                "Linear one-way vehicle must be IDLE at the final stop");
+                "Linear vehicle must be IDLE after returning to garage");
     }
 
     @Test
     void linearRouteVehicleNeverBecomesIdleWithPingPong() {
-        // Two-stop linear route: vehicle travels to destination and becomes IDLE there.
+        // Two-stop linear route: vehicle travels to destination, then returns to garage.
         Truck truck = new Truck("t1", 0.5, 0.5);
         Route route = new Route("r1", "TwoStop", false);
         route.addStop(new Stop("s0", "Left",  0.0, 0.0, StopType.NEUTRAL));
@@ -509,13 +509,111 @@ class VehicleMovementTest {
 
         VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
 
-        // 40 seconds is far more than needed to travel 4 tiles at speed 1.5
+        // 40 seconds is far more than needed to travel 4 tiles and back at speed 1.5
         for (int i = 0; i < 400; i++) {
             updater.accept(0.1);
         }
 
         assertEquals(VehicleStatus.IDLE, truck.getStatus(),
-                "Linear one-way vehicle must be IDLE after reaching its destination");
+                "Linear vehicle must be IDLE after returning to garage");
+    }
+
+    // =========================================================================
+    // M3-18 — Linear route vehicles return to garage after completing route
+    // =========================================================================
+
+    @Test
+    void linearRouteVehicleReturnsToGarageAfterLastStop() {
+        // Vehicle starts at garage (0,0), route goes to (4,0).
+        // After reaching stop at (4,0), vehicle should return to (0,0) and go IDLE.
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "Linear", false);
+        route.addStop(new Stop("s0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "End",   4.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        vehicles.add(truck);
+
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
+
+        for (int i = 0; i < 500; i++) {
+            updater.accept(0.1);
+        }
+
+        assertEquals(VehicleStatus.IDLE, truck.getStatus());
+        // Vehicle should be back at the garage position (tile 0,0 → centre 0.5)
+        assertEquals(0.5, truck.getPositionX(), 0.5,
+                "Vehicle should have returned near its home garage X");
+    }
+
+    @Test
+    void linearRouteVehicleSetsReturningToGarageFlag() {
+        // Verify that the returningToGarage flag is set when vehicle reaches last stop.
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        assertFalse(truck.isReturningToGarage(), "Initially not returning");
+
+        Route route = new Route("r1", "Linear", false);
+        route.addStop(new Stop("s0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "End",   2.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        vehicles.add(truck);
+
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
+
+        // Run enough ticks for the vehicle to reach stop 1 and start returning
+        boolean sawReturning = false;
+        for (int i = 0; i < 200; i++) {
+            updater.accept(0.1);
+            if (truck.isReturningToGarage()) {
+                sawReturning = true;
+                break;
+            }
+        }
+        assertTrue(sawReturning, "Vehicle should set returningToGarage after reaching last stop");
+    }
+
+    @Test
+    void circularRouteVehicleNeverReturnsToGarage() {
+        GameMap map = new GameMap(4, 1);
+        for (int x = 0; x < 4; x++) {
+            map.setTile(x, 0, new PlainTile(x, 0));
+            map.buildRoad(x, 0);
+        }
+
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        Route route = new Route("r1", "Circular", true);
+        route.addStop(new Stop("s1", "A", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s2", "B", 1.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s3", "C", 2.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+
+        List<Vehicle> vehicleList = new ArrayList<>();
+        vehicleList.add(truck);
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicleList, map, 0.0);
+
+        for (int i = 0; i < 200; i++) {
+            updater.accept(0.05);
+        }
+
+        assertFalse(truck.isReturningToGarage(),
+                "Circular route vehicle should never return to garage");
+        assertNotEquals(VehicleStatus.IDLE, truck.getStatus(),
+                "Circular route vehicle should never become IDLE");
+    }
+
+    @Test
+    void setAssignedRouteResetsReturningToGarageFlag() {
+        Truck truck = new Truck("t1", 0.5, 0.5);
+        truck.setReturningToGarage(true);
+        truck.setAssignedRoute(new Route("r1", "New Route"));
+        assertFalse(truck.isReturningToGarage(),
+                "Assigning a new route should reset returningToGarage");
+    }
+
+    @Test
+    void vehicleHomeGarageDefaultsToSpawnPosition() {
+        Truck truck = new Truck("t1", 3.5, 2.5);
+        assertEquals(3.5, truck.getHomeGarageX(), 1e-9);
+        assertEquals(2.5, truck.getHomeGarageY(), 1e-9);
     }
 
     // =========================================================================
