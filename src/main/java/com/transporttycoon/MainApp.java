@@ -23,6 +23,7 @@ import com.transporttycoon.model.facility.IndustrialFacility;
 import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
+import com.transporttycoon.model.road.BridgeManager;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
@@ -197,6 +198,8 @@ public class MainApp extends Application {
         GameMap gameMap = initialState != null
                 ? restoreGameMap(initialState)
             : mapGenerationService.generateMap(mapWidth, mapHeight);
+
+        BridgeManager bridgeManager = new BridgeManager(gameMap);
 
         MapView mapView = new MapView();
         mapView.setGameMap(gameMap);
@@ -583,6 +586,31 @@ public class MainApp extends Application {
             }
 
             if (currentTool == BuildTool.ROAD) {
+                // Try bridge first if it's a water tile
+                Tile clickedTile = gameMap.getTile(x, y);
+                if (clickedTile instanceof WaterTile waterTile) {
+                    if (waterTile.isRiver() && bridgeManager.canBuildBridge(x, y)) {
+                        double bridgeCost = BridgeManager.BRIDGE_COST;
+                        if (player.getMoney() < bridgeCost) {
+                            infoPanel.setError("Not enough money for bridge. Cost: $" + (long) bridgeCost);
+                            return;
+                        }
+                        bridgeManager.buildBridge(x, y, player);
+                        mapView.refresh();
+                        refreshMoneyLabel.run();
+                        refreshEconomyPanel.run();
+                        checkBankruptcy.run();
+                        if (gameOver.get()) {
+                            return;
+                        }
+                        infoPanel.setSuccess("Built bridge at " + x + "," + y
+                                + " (-$" + (long) bridgeCost + ")");
+                        return;
+                    }
+                    infoPanel.setError("Cannot build on " + (waterTile.isRiver() ? "river" : "lake") + " at " + x + "," + y);
+                    return;
+                }
+
                 if (!gameMap.canBuildRoad(x, y)) {
                     infoPanel.setError("Cannot build road at " + x + "," + y);
                     return;

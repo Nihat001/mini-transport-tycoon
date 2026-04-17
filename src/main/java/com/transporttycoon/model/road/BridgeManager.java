@@ -97,6 +97,7 @@ public class BridgeManager {
      * <ul>
      *   <li>The coordinates are within map bounds</li>
      *   <li>A water tile exists at that position</li>
+     *   <li>The water tile is a river (not a lake)</li>
      *   <li>No bridge (structure) already exists there</li>
      * </ul>
      *
@@ -112,12 +113,12 @@ public class BridgeManager {
         if (tile == null) {
             return false;
         }
-        // Bridge can only be built on water tiles
+        // Bridge can only be built on river water tiles (not lakes)
         if (!(tile instanceof WaterTile)) {
             return false;
         }
-        // Cannot build if bridge already exists there
-        return true;
+        WaterTile waterTile = (WaterTile) tile;
+        return waterTile.isRiver();
     }
 
     /**

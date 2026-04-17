@@ -122,7 +122,7 @@ public class GameMap {
      *
      * @param x the tile x-coordinate
      * @param y the tile y-coordinate
-     * @return {@code true} if the tile exists, is buildable, and has no garage yet
+     * @return {@code true} if the tile exists, is buildable, and not occupied
      */
     public boolean canPlaceGarage(int x, int y) {
         if (!isInsideBounds(x, y)) {
@@ -132,7 +132,19 @@ public class GameMap {
         if (tile == null || !tile.isBuildable()) {
             return false;
         }
-        return garages.stream().noneMatch(g -> g.getX() == x && g.getY() == y);
+        if (roads[y][x]) {
+            return false;
+        }
+        if (garages.stream().anyMatch(g -> g.getX() == x && g.getY() == y)) {
+            return false;
+        }
+        if (stops.stream().anyMatch(s -> (int) s.getPositionX() == x && (int) s.getPositionY() == y)) {
+            return false;
+        }
+        if (cities.stream().anyMatch(c -> c.contains(x, y))) {
+            return false;
+        }
+        return facilities.stream().noneMatch(f -> f.contains(x, y));
     }
 
     /**
@@ -170,7 +182,7 @@ public class GameMap {
      *
      * @param x the tile x-coordinate
      * @param y the tile y-coordinate
-     * @return {@code true} if the tile is buildable and no road/garage is present
+     * @return {@code true} if the tile is buildable and not occupied
      */
     public boolean canBuildRoad(int x, int y) {
         if (!isInsideBounds(x, y)) {
@@ -180,7 +192,16 @@ public class GameMap {
         if (tile == null || !tile.isBuildable() || roads[y][x]) {
             return false;
         }
-        return garages.stream().noneMatch(garage -> garage.getX() == x && garage.getY() == y);
+        if (garages.stream().anyMatch(garage -> garage.getX() == x && garage.getY() == y)) {
+            return false;
+        }
+        if (stops.stream().anyMatch(s -> (int) s.getPositionX() == x && (int) s.getPositionY() == y)) {
+            return false;
+        }
+        if (cities.stream().anyMatch(c -> c.contains(x, y))) {
+            return false;
+        }
+        return facilities.stream().noneMatch(f -> f.contains(x, y));
     }
 
     /**
@@ -229,14 +250,72 @@ public class GameMap {
     }
 
     /**
+     * Checks whether a city can be placed on this map.
+     *
+     * <p>Validates that the entire city footprint is within bounds, all underlying
+     * tiles are buildable, and no overlap exists with other cities, facilities,
+     * garages, stops, or roads.</p>
+     *
+     * @param city the city to validate
+     * @return {@code true} if the city can be placed
+     */
+    public boolean canPlaceCity(City city) {
+        if (city == null) {
+            return false;
+        }
+        // Bounds check for the full footprint
+        if (!isInsideBounds(city.getStartX(), city.getStartY())
+                || !isInsideBounds(city.getEndX() - 1, city.getEndY() - 1)) {
+            return false;
+        }
+        // All tiles must be buildable
+        for (int y = city.getStartY(); y < city.getEndY(); y++) {
+            for (int x = city.getStartX(); x < city.getEndX(); x++) {
+                Tile tile = getTile(x, y);
+                if (tile == null || !tile.isBuildable()) {
+                    return false;
+                }
+                if (roads[y][x]) {
+                    return false;
+                }
+            }
+        }
+        // No overlap with existing cities
+        if (cities.stream().anyMatch(c -> c.overlaps(city))) {
+            return false;
+        }
+        // No overlap with existing facilities
+        if (facilities.stream().anyMatch(f -> f.overlaps(city))) {
+            return false;
+        }
+        // No garage or stop inside the footprint
+        for (int y = city.getStartY(); y < city.getEndY(); y++) {
+            for (int x = city.getStartX(); x < city.getEndX(); x++) {
+                final int fx = x;
+                final int fy = y;
+                if (garages.stream().anyMatch(g -> g.getX() == fx && g.getY() == fy)) {
+                    return false;
+                }
+                if (stops.stream().anyMatch(s -> (int) s.getPositionX() == fx && (int) s.getPositionY() == fy)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
      * Adds a city to this map.
      *
      * @param city the city to add
-     * @throws IllegalArgumentException if city is null
+     * @throws IllegalArgumentException if city is null or placement is invalid
      */
     public void addCity(City city) {
         if (city == null) {
             throw new IllegalArgumentException("City cannot be null");
+        }
+        if (!canPlaceCity(city)) {
+            throw new IllegalArgumentException("Cannot place city at: " + city);
         }
         cities.add(city);
     }
@@ -249,13 +328,72 @@ public class GameMap {
     }
 
     /**
+     * Checks whether a facility can be placed on this map.
+     *
+     * <p>Validates that the entire facility footprint is within bounds, all underlying
+     * tiles are buildable, and no overlap exists with other facilities, cities,
+     * garages, stops, or roads.</p>
+     *
+     * @param facility the facility to validate
+     * @return {@code true} if the facility can be placed
+     */
+    public boolean canPlaceFacility(IndustrialFacility facility) {
+        if (facility == null) {
+            return false;
+        }
+        // Bounds check for the full footprint
+        if (!isInsideBounds(facility.getStartX(), facility.getStartY())
+                || !isInsideBounds(facility.getEndX() - 1, facility.getEndY() - 1)) {
+            return false;
+        }
+        // All tiles must be buildable
+        for (int y = facility.getStartY(); y < facility.getEndY(); y++) {
+            for (int x = facility.getStartX(); x < facility.getEndX(); x++) {
+                Tile tile = getTile(x, y);
+                if (tile == null || !tile.isBuildable()) {
+                    return false;
+                }
+                if (roads[y][x]) {
+                    return false;
+                }
+            }
+        }
+        // No overlap with existing facilities
+        if (facilities.stream().anyMatch(f -> f.overlaps(facility))) {
+            return false;
+        }
+        // No overlap with existing cities
+        if (cities.stream().anyMatch(c -> c.overlaps(facility))) {
+            return false;
+        }
+        // No garage or stop inside the footprint
+        for (int y = facility.getStartY(); y < facility.getEndY(); y++) {
+            for (int x = facility.getStartX(); x < facility.getEndX(); x++) {
+                final int fx = x;
+                final int fy = y;
+                if (garages.stream().anyMatch(g -> g.getX() == fx && g.getY() == fy)) {
+                    return false;
+                }
+                if (stops.stream().anyMatch(s -> (int) s.getPositionX() == fx && (int) s.getPositionY() == fy)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
      * Adds an industrial facility to this map.
      *
      * @param facility facility to add
+     * @throws IllegalArgumentException if facility is null or placement is invalid
      */
     public void addFacility(IndustrialFacility facility) {
         if (facility == null) {
             throw new IllegalArgumentException("Facility cannot be null");
+        }
+        if (!canPlaceFacility(facility)) {
+            throw new IllegalArgumentException("Cannot place facility at: " + facility);
         }
         facilities.add(facility);
     }
@@ -274,7 +412,7 @@ public class GameMap {
      *
      * @param x the tile x-coordinate
      * @param y the tile y-coordinate
-     * @return {@code true} if the tile exists, is buildable, and has no stop yet
+     * @return {@code true} if the tile exists, is buildable, and not occupied
      */
     public boolean canPlaceStop(int x, int y) {
         if (!isInsideBounds(x, y)) {
@@ -284,7 +422,19 @@ public class GameMap {
         if (tile == null || !tile.isBuildable()) {
             return false;
         }
-        return stops.stream().noneMatch(s -> s.getPositionX() == x && s.getPositionY() == y);
+        if (roads[y][x]) {
+            return false;
+        }
+        if (garages.stream().anyMatch(g -> g.getX() == x && g.getY() == y)) {
+            return false;
+        }
+        if (stops.stream().anyMatch(s -> (int) s.getPositionX() == x && (int) s.getPositionY() == y)) {
+            return false;
+        }
+        if (cities.stream().anyMatch(c -> c.contains(x, y))) {
+            return false;
+        }
+        return facilities.stream().noneMatch(f -> f.contains(x, y));
     }
 
     /**

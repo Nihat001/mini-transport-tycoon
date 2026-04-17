@@ -54,7 +54,9 @@ class BridgeManagerTest {
                 if ((x + y) % 2 == 0) {
                     gameMap.setTile(x, y, new PlainTile(x, y));
                 } else {
-                    gameMap.setTile(x, y, new WaterTile(x, y));
+                    WaterTile waterTile = new WaterTile(x, y);
+                    waterTile.setIsRiver(true);
+                    gameMap.setTile(x, y, waterTile);
                 }
             }
         }
@@ -117,6 +119,15 @@ class BridgeManagerTest {
     @Test
     void cannotBuildBridgeOnPlainTile() {
         // Position (0,0) is plain (from fillMapWithTiles)
+        assertFalse(bridgeManager.canBuildBridge(0, 0));
+    }
+
+    @Test
+    void cannotBuildBridgeOnLakeWaterTile() {
+        // Place a lake water tile (isRiver = false) and verify bridge cannot be built
+        WaterTile lakeTile = new WaterTile(0, 0);
+        lakeTile.setIsRiver(false);
+        gameMap.setTile(0, 0, lakeTile);
         assertFalse(bridgeManager.canBuildBridge(0, 0));
     }
 

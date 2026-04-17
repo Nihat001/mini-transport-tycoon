@@ -29,8 +29,6 @@ import java.util.Set;
  * </ul>
  */
 public class MapGenerationService {
-    private static final float BASE_WATER_THRESHOLD = 0.45f;
-    private static final float LAKE_EXPANSION_THRESHOLD = 0.35f;
     private static final int NOISE_SCALE = 8;
     private static final int OCTAVES = 2;
     
@@ -50,6 +48,7 @@ public class MapGenerationService {
     private int mapHeight;
     private float[][] elevationMap;
     private boolean[][] isWater;
+    private boolean[][] isRiverTile;
     private boolean[][] isForest;
     private List<City> generatedCities;
     private List<IndustrialFacility> generatedFacilities;
@@ -84,6 +83,7 @@ public class MapGenerationService {
         this.mapWidth = width;
         this.mapHeight = height;
         this.isWater = new boolean[height][width];
+        this.isRiverTile = new boolean[height][width];
         this.isForest = new boolean[height][width];
         this.generatedCities = new ArrayList<>();
         this.generatedFacilities = new ArrayList<>();
@@ -202,127 +202,104 @@ public class MapGenerationService {
     }
 
     /**
-     * Generates lakes as connected water regions and rivers.
+     * Generates water features using pre-shaped structures for lakes and rivers.
      */
     private void generateWaterFeatures() {
-        // Create lakes at low elevation points only
-        for (int y = 0; y < mapHeight; y++) {
-            for (int x = 0; x < mapWidth; x++) {
-                if (elevationMap[y][x] < BASE_WATER_THRESHOLD - 0.25f) {
-                    isWater[y][x] = true;
+        placeLakes();
+        placeRivers();
+    }
+
+    // Pre-shaped lake templates (relative x,y offsets)
+    private static final int[][][] LAKE_SHAPES = {
+        // 3x2 rectangle
+        {{0,0},{1,0},{2,0},{0,1},{1,1},{2,1}},
+        // 2x3 rectangle
+        {{0,0},{1,0},{0,1},{1,1},{0,2},{1,2}},
+        // 4x2 rectangle
+        {{0,0},{1,0},{2,0},{3,0},{0,1},{1,1},{2,1},{3,1}},
+        // L-shape
+        {{0,0},{1,0},{2,0},{0,1},{0,2}},
+        // T-shape
+        {{0,0},{1,0},{2,0},{1,1},{1,2}},
+        // 2x2 square
+        {{0,0},{1,0},{0,1},{1,1}},
+        // 3x3 square
+        {{0,0},{1,0},{2,0},{0,1},{1,1},{2,1},{0,2},{1,2},{2,2}},
+    };
+
+    /**
+     * Places pre-shaped lake structures at random positions on the map.
+     */
+    private void placeLakes() {
+        int lakeCount = Math.max(1, (mapWidth * mapHeight) / 150);
+
+        for (int i = 0; i < lakeCount; i++) {
+            int[][] shape = LAKE_SHAPES[random.nextInt(LAKE_SHAPES.length)];
+            int startX = random.nextInt(mapWidth);
+            int startY = random.nextInt(mapHeight);
+
+            boolean fits = true;
+            for (int[] tile : shape) {
+                int tx = startX + tile[0];
+                int ty = startY + tile[1];
+                if (!isValid(tx, ty) || isWater[ty][tx]) {
+                    fits = false;
+                    break;
+                }
+            }
+
+            if (fits) {
+                for (int[] tile : shape) {
+                    int tx = startX + tile[0];
+                    int ty = startY + tile[1];
+                    isWater[ty][tx] = true;
+                    isRiverTile[ty][tx] = false;
                 }
             }
         }
-        
-        // Expand lakes slightly for connectivity
-        expandLakes();
-        
-        // Generate rivers connecting high elevation to water
-        generateRivers();
     }
 
     /**
-     * Expands water regions to create larger, connected lakes.
+     * Places pre-shaped river structures that meander across the map.
+     * Rivers are single-tile-wide lines (horizontal or vertical) with slight curves.
      */
-    private void expandLakes() {
-        boolean[][] visited = new boolean[mapHeight][mapWidth];
-        
-        for (int y = 0; y < mapHeight; y++) {
-            for (int x = 0; x < mapWidth; x++) {
-                if (isWater[y][x] && !visited[y][x]) {
-                    expandLakeRegion(x, y, visited);
-                }
-            }
-        }
-    }
+    private void placeRivers() {
+        int riverCount = Math.max(1, Math.min(mapWidth, mapHeight) / 8);
 
-    /**
-     * Expands a single lake region using BFS.
-     */
-    private void expandLakeRegion(int startX, int startY, boolean[][] visited) {
-        Queue<int[]> queue = new LinkedList<>();
-        queue.add(new int[]{startX, startY});
-        visited[startY][startX] = true;
-        
-        while (!queue.isEmpty()) {
-            int[] pos = queue.poll();
-            int x = pos[0];
-            int y = pos[1];
-            
-            // Check all 4 adjacent tiles (not diagonals to avoid over-expansion)
-            int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
-            for (int[] dir : directions) {
-                int nx = x + dir[0];
-                int ny = y + dir[1];
-                
-                if (isValid(nx, ny) && !visited[ny][nx]) {
-                    visited[ny][nx] = true;
-                    // Only expand into adjacent water or very low elevation
-                    if (isWater[ny][nx] || elevationMap[ny][nx] < LAKE_EXPANSION_THRESHOLD - 0.20f) {
-                        queue.add(new int[]{nx, ny});
-                        isWater[ny][nx] = true;
+        for (int i = 0; i < riverCount; i++) {
+            boolean horizontal = random.nextBoolean();
+
+            if (horizontal) {
+                int y = random.nextInt(mapHeight);
+                int startX = random.nextInt(Math.max(1, mapWidth / 2));
+                int length = mapWidth / 3 + random.nextInt(Math.max(1, mapWidth / 3));
+
+                for (int dx = 0; dx < length; dx++) {
+                    int x = startX + dx;
+                    if (isValid(x, y)) {
+                        isWater[y][x] = true;
+                        isRiverTile[y][x] = true;
+                    }
+                    if (random.nextDouble() < 0.3) {
+                        y = Math.max(0, Math.min(mapHeight - 1, y + (random.nextBoolean() ? 1 : -1)));
                     }
                 }
-            }
-        }
-    }
-
-    /**
-     * Generates rivers that flow from high elevation to water bodies.
-     */
-    private void generateRivers() {
-        // Find high elevation starting points for rivers (3% chance per eligible tile)
-        for (int y = 0; y < mapHeight; y++) {
-            for (int x = 0; x < mapWidth; x++) {
-                if (!isWater[y][x] && elevationMap[y][x] > 0.65f && random.nextDouble() < 0.03) {
-                    flowRiver(x, y);
-                }
-            }
-        }
-    }
-
-    /**
-     * Flows a river from a starting point downhill using gradient descent.
-     */
-    private void flowRiver(int startX, int startY) {
-        int x = startX;
-        int y = startY;
-        boolean[][] visited = new boolean[mapHeight][mapWidth];
-        int length = 0;
-        int maxLength = mapWidth + mapHeight; // Prevent infinite loops
-        
-        while (length < maxLength && !isWater[y][x]) {
-            visited[y][x] = true;
-            isWater[y][x] = true;
-            
-            // Find the lowest adjacent tile
-            int lowestX = x;
-            int lowestY = y;
-            float lowestElevation = elevationMap[y][x];
-            
-            int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
-            for (int[] dir : directions) {
-                int nx = x + dir[0];
-                int ny = y + dir[1];
-                
-                if (isValid(nx, ny) && (!visited[ny][nx] || isWater[ny][nx])) {
-                    if (elevationMap[ny][nx] < lowestElevation) {
-                        lowestX = nx;
-                        lowestY = ny;
-                        lowestElevation = elevationMap[ny][nx];
-                    }
-                }
-            }
-            
-            // If we found a lower tile, move there
-            if (lowestX != x || lowestY != y) {
-                x = lowestX;
-                y = lowestY;
             } else {
-                break; // Reached local minimum
+                int x = random.nextInt(mapWidth);
+                int startY = random.nextInt(Math.max(1, mapHeight / 2));
+                int length = mapHeight / 3 + random.nextInt(Math.max(1, mapHeight / 3));
+
+                for (int dy = 0; dy < length; dy++) {
+                    int y = startY + dy;
+                    if (isValid(x, y)) {
+                        isWater[y][x] = true;
+                        isRiverTile[y][x] = true;
+                    }
+                    if (random.nextDouble() < 0.3) {
+                        x = Math.max(0, Math.min(mapWidth - 1, x + (random.nextBoolean() ? 1 : -1)));
+                    }
+                }
             }
-            
-            length++;
         }
     }
 
@@ -676,7 +653,9 @@ public class MapGenerationService {
      */
     private Tile createTerrainTile(int x, int y) {
         if (isWater[y][x]) {
-            return new WaterTile(x, y);
+            WaterTile waterTile = new WaterTile(x, y);
+            waterTile.setIsRiver(isRiverTile[y][x]);
+            return waterTile;
         }
         
         // Forest if marked during forest generation
