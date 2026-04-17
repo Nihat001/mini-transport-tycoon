@@ -1,6 +1,7 @@
 package com.transporttycoon.service;
 
 import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.tile.TileType;
 import org.junit.jupiter.api.Test;
 
@@ -577,6 +578,30 @@ class MapGenerationServiceTest {
         assertTrue(map.getFacilities().size() >= 6, "Small map should have at least 6 facilities");
         assertTrue(map.getFacilities().size() <= 20, "Small map should have at most 20 facilities");
     }
+
+    @Test
+    void testGeneratedMapContainsStopsNearGeneratedLocations() {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(50, 50);
+
+        assertFalse(map.getStops().isEmpty(), "Generated map should include pre-placed stops");
+
+        for (Stop stop : map.getStops()) {
+            int x = (int) Math.floor(stop.getPositionX());
+            int y = (int) Math.floor(stop.getPositionY());
+
+            boolean adjacentToCity = map.getCities().stream()
+                    .anyMatch(city -> isAdjacentToFootprint(x, y,
+                            city.getStartX(), city.getStartY(), city.getWidth(), city.getHeight()));
+
+            boolean adjacentToFacility = map.getFacilities().stream()
+                    .anyMatch(facility -> isAdjacentToFootprint(x, y,
+                            facility.getStartX(), facility.getStartY(), facility.getWidth(), facility.getHeight()));
+
+            assertTrue(adjacentToCity || adjacentToFacility,
+                    "Generated stop should be adjacent to a city or facility");
+        }
+    }
     
     /**
      * Helper method to count tiles of a specific type.
@@ -591,5 +616,10 @@ class MapGenerationServiceTest {
             }
         }
         return count;
+    }
+
+    private boolean isAdjacentToFootprint(int x, int y, int startX, int startY, int width, int height) {
+        return (x >= startX && x < startX + width && (y == startY - 1 || y == startY + height))
+                || (y >= startY && y < startY + height && (x == startX - 1 || x == startX + width));
     }
 }

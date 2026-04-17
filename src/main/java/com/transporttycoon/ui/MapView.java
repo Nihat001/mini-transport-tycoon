@@ -287,10 +287,33 @@ public class MapView extends Pane {
         renderCityFootprints(context);
         renderFacilityFootprints(context);
         renderGarageMarkers(context);
-        renderAvailableStops(context);
+        renderAvailableStops(context, collectAssignedStopKeys());
         renderRouteStopMarkers(context);
         renderVehicles(context);
         renderSelection(context);
+    }
+
+    private Set<String> collectAssignedStopKeys() {
+        Set<String> keys = new HashSet<>();
+        if (gameMap == null || gameMap.getRoutes() == null) {
+            return keys;
+        }
+
+        for (Route route : gameMap.getRoutes()) {
+            for (Stop stop : route.getStops()) {
+                if (stop != null) {
+                    keys.add(stopKey(stop));
+                }
+            }
+        }
+        return keys;
+    }
+
+    private String stopKey(Stop stop) {
+        if (stop.getId() != null) {
+            return stop.getId();
+        }
+        return String.format("%.2f:%.2f", stop.getPositionX(), stop.getPositionY());
     }
 
     private RenderContext createRenderContext() {
@@ -514,13 +537,17 @@ public class MapView extends Pane {
      * Renders available stops that are not yet assigned to any route.
      * These are stops placed near cities and facilities waiting to be used.
      */
-    private void renderAvailableStops(RenderContext context) {
+    private void renderAvailableStops(RenderContext context, Set<String> assignedStopKeys) {
         if (gameMap == null || gameMap.getStops() == null || gameMap.getStops().isEmpty()) {
             return;
         }
 
         for (Stop stop : gameMap.getStops()) {
             if (stop == null) {
+                continue;
+            }
+
+            if (assignedStopKeys.contains(stopKey(stop))) {
                 continue;
             }
 
@@ -536,6 +563,9 @@ public class MapView extends Pane {
             stopMarker.setFill(getStopColor(stop.getType()));
             stopMarker.setStroke(Color.WHITE);
             stopMarker.setStrokeWidth(1.5);
+            int stopTileX = (int) Math.floor(stop.getPositionX());
+            int stopTileY = (int) Math.floor(stop.getPositionY());
+            addTileClickHandler(stopMarker, stopTileX, stopTileY);
             getChildren().add(stopMarker);
         }
     }
@@ -552,9 +582,7 @@ public class MapView extends Pane {
                     continue;
                 }
 
-                String key = stop.getId() != null
-                        ? stop.getId()
-                        : String.format("%.2f:%.2f", stop.getPositionX(), stop.getPositionY());
+                String key = stopKey(stop);
                 if (!renderedStopKeys.add(key)) {
                     continue;
                 }

@@ -49,6 +49,7 @@ public class MapGenerationService {
     private static final int TARGET_FACILITY_COUNT = 40; // More facilities per type
     
     private final Random random;
+    private final StopPlacementService stopPlacementService;
     private int mapWidth;
     private int mapHeight;
     private float[][] elevationMap;
@@ -75,6 +76,7 @@ public class MapGenerationService {
             throw new IllegalArgumentException("Random cannot be null");
         }
         this.random = random;
+        this.stopPlacementService = new StopPlacementService(random);
     }
 
     /**
@@ -128,6 +130,9 @@ public class MapGenerationService {
         for (IndustrialFacility facility : generatedFacilities) {
             map.addFacility(facility);
         }
+
+        // Place route-usable stops around generated locations.
+        stopPlacementService.placeStopsNearCitiesAndFacilities(map);
         
         return map;
     }
