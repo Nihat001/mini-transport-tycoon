@@ -122,7 +122,7 @@ public class GameMap {
      *
      * @param x the tile x-coordinate
      * @param y the tile y-coordinate
-     * @return {@code true} if the tile exists, is buildable, and has no garage yet
+     * @return {@code true} if the tile exists, is buildable, and not occupied
      */
     public boolean canPlaceGarage(int x, int y) {
         if (!isInsideBounds(x, y)) {
@@ -132,7 +132,10 @@ public class GameMap {
         if (tile == null || !tile.isBuildable()) {
             return false;
         }
-        return garages.stream().noneMatch(g -> g.getX() == x && g.getY() == y);
+        if (roads[y][x]) {
+            return false;
+        }
+        return !isTileOccupied(x, y);
     }
 
     /**
@@ -170,7 +173,7 @@ public class GameMap {
      *
      * @param x the tile x-coordinate
      * @param y the tile y-coordinate
-     * @return {@code true} if the tile is buildable and no road/garage is present
+     * @return {@code true} if the tile is buildable and not occupied
      */
     public boolean canBuildRoad(int x, int y) {
         if (!isInsideBounds(x, y)) {
@@ -180,7 +183,7 @@ public class GameMap {
         if (tile == null || !tile.isBuildable() || roads[y][x]) {
             return false;
         }
-        return garages.stream().noneMatch(garage -> garage.getX() == x && garage.getY() == y);
+        return !isTileOccupied(x, y);
     }
 
     /**
@@ -274,7 +277,7 @@ public class GameMap {
      *
      * @param x the tile x-coordinate
      * @param y the tile y-coordinate
-     * @return {@code true} if the tile exists, is buildable, and has no stop yet
+     * @return {@code true} if the tile exists, is buildable, and not occupied
      */
     public boolean canPlaceStop(int x, int y) {
         if (!isInsideBounds(x, y)) {
@@ -284,7 +287,10 @@ public class GameMap {
         if (tile == null || !tile.isBuildable()) {
             return false;
         }
-        return stops.stream().noneMatch(s -> s.getPositionX() == x && s.getPositionY() == y);
+        if (roads[y][x]) {
+            return false;
+        }
+        return !isTileOccupied(x, y);
     }
 
     /**
@@ -298,6 +304,26 @@ public class GameMap {
             throw new IllegalArgumentException("Stop cannot be null");
         }
         stops.add(stop);
+    }
+
+    /**
+     * Checks whether the given tile is occupied by a garage, stop, city, or facility.
+     *
+     * @param x the tile x-coordinate
+     * @param y the tile y-coordinate
+     * @return {@code true} if the tile is occupied by any structure
+     */
+    public boolean isTileOccupied(int x, int y) {
+        if (garages.stream().anyMatch(g -> g.getX() == x && g.getY() == y)) {
+            return true;
+        }
+        if (stops.stream().anyMatch(s -> (int) s.getPositionX() == x && (int) s.getPositionY() == y)) {
+            return true;
+        }
+        if (cities.stream().anyMatch(c -> c.contains(x, y))) {
+            return true;
+        }
+        return facilities.stream().anyMatch(f -> f.contains(x, y));
     }
 
     private void validateCoordinates(int x, int y) {
