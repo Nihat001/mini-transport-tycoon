@@ -274,8 +274,7 @@ public class GaragePane extends VBox {
             StopCandidate candidate = stopCombo.getValue();
             if (candidate == null) return;
 
-            String stopId = "S" + selectedStops.size() + "-" + System.currentTimeMillis();
-            Stop stop = new Stop(stopId, candidate.name, candidate.x, candidate.y, candidate.type);
+            Stop stop = candidate.toRouteStop(selectedStops.size());
             selectedStops.add(stop);
 
             String typeLabel = candidate.locationType;
@@ -424,8 +423,7 @@ public class GaragePane extends VBox {
         addStopBtn.setOnAction(e -> {
             StopCandidate sc = stopCombo.getValue();
             if (sc == null) return;
-            String stopId = "S-" + System.currentTimeMillis() + "-" + selectedStops.size();
-            Stop stop = new Stop(stopId, sc.name, sc.x, sc.y, sc.type);
+            Stop stop = sc.toRouteStop(selectedStops.size());
             selectedStops.add(stop);
             refreshStopListView(stopListView, selectedStops);
             stopCountLabel.setText("Stops: " + selectedStops.size());
@@ -527,25 +525,6 @@ public class GaragePane extends VBox {
             StopType.NEUTRAL, "Garage"
         ));
 
-        for (City city : gameMap.getCities()) {
-            stopCandidates.add(new StopCandidate(
-                city.getName(),
-                city.getStartX() + city.getWidth() / 2.0,
-                city.getStartY() + city.getHeight() / 2.0,
-                StopType.DEMAND, "City"
-            ));
-        }
-
-        for (IndustrialFacility facility : gameMap.getFacilities()) {
-            StopType type = facility.getProducedGoods().isEmpty() ? StopType.DEMAND : StopType.SUPPLY;
-            stopCandidates.add(new StopCandidate(
-                facility.getName(),
-                facility.getStartX() + facility.getWidth() / 2.0,
-                facility.getStartY() + facility.getHeight() / 2.0,
-                type, "Facility"
-            ));
-        }
-
         for (Garage otherGarage : gameMap.getGarages()) {
             if (otherGarage != garage) {
                 stopCandidates.add(new StopCandidate(
@@ -561,8 +540,30 @@ public class GaragePane extends VBox {
                 stop.getName(),
                 stop.getPositionX(),
                 stop.getPositionY(),
-                stop.getType(), "Stop"
+                stop.getType(), "Stop", stop
             ));
+        }
+
+        // Legacy fallback for maps/saves that do not contain generated stops yet.
+        if (gameMap.getStops().isEmpty()) {
+            for (City city : gameMap.getCities()) {
+                stopCandidates.add(new StopCandidate(
+                    city.getName(),
+                    city.getStartX() + city.getWidth() / 2.0,
+                    city.getStartY() + city.getHeight() / 2.0,
+                    StopType.DEMAND, "City"
+                ));
+            }
+
+            for (IndustrialFacility facility : gameMap.getFacilities()) {
+                StopType type = facility.getProducedGoods().isEmpty() ? StopType.DEMAND : StopType.SUPPLY;
+                stopCandidates.add(new StopCandidate(
+                    facility.getName(),
+                    facility.getStartX() + facility.getWidth() / 2.0,
+                    facility.getStartY() + facility.getHeight() / 2.0,
+                    type, "Facility"
+                ));
+            }
         }
 
         return stopCandidates;
@@ -592,13 +593,28 @@ public class GaragePane extends VBox {
         final double y;
         final StopType type;
         final String locationType;
+        final Stop existingStop;
 
         StopCandidate(String name, double x, double y, StopType type, String locationType) {
+            this(name, x, y, type, locationType, null);
+        }
+
+        StopCandidate(String name, double x, double y, StopType type, String locationType, Stop existingStop) {
             this.name = name;
             this.x = x;
             this.y = y;
             this.type = type;
             this.locationType = locationType;
+            this.existingStop = existingStop;
+        }
+
+        Stop toRouteStop(int routePosition) {
+            if (existingStop != null) {
+                return existingStop;
+            }
+
+            String stopId = "S-" + System.currentTimeMillis() + "-" + routePosition;
+            return new Stop(stopId, name, x, y, type);
         }
 
         @Override

@@ -95,6 +95,10 @@ public class StopPlacementService {
                 if (tileType != TileType.PLAIN) {
                     continue;
                 }
+
+                if (!map.canPlaceStop(x, y)) {
+                    continue;
+                }
                 
                 // Randomly decide if we place a stop here (60% chance)
                 if (random.nextDouble() < 0.60) {
