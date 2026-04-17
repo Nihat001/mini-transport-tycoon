@@ -96,11 +96,14 @@ public class GaragePane extends VBox {
         Button assignRouteBtn = new Button("Assign Route to Vehicle");
         assignRouteBtn.setOnAction(e -> openImprovedRouteAssignDialog());
 
+        Button editRouteBtn = new Button("Edit Vehicle Route");
+        editRouteBtn.setOnAction(e -> openEditRouteDialog());
+
         messageLabel = new Label();
         messageLabel.setWrapText(true);
 
         getChildren().addAll(title, capacityLabel, vehiclesTitle, vehicleListView,
-                newVehicleBtn, purchaseBox, assignRouteBtn, messageLabel);
+                newVehicleBtn, purchaseBox, assignRouteBtn, editRouteBtn, messageLabel);
 
         // Refresh vehicle status every 500 ms so status reflects live simulation
         Timeline liveRefresh = new Timeline(new KeyFrame(Duration.millis(500), e -> {
@@ -231,61 +234,7 @@ public class GaragePane extends VBox {
             return;
         }
 
-        // Collect all potential stops: current garage + cities + facilities + other garages
-        List<StopCandidate> stopCandidates = new ArrayList<>();
-
-        // Add current garage as starting point
-        stopCandidates.add(new StopCandidate(
-            "Start: " + garage.getName(),
-            garage.getX() + 0.5, garage.getY() + 0.5,
-            StopType.NEUTRAL, "Garage"
-        ));
-
-        // Add cities as stop candidates
-        for (City city : gameMap.getCities()) {
-            stopCandidates.add(new StopCandidate(
-                city.getName(),
-                city.getStartX() + city.getWidth() / 2.0,
-                city.getStartY() + city.getHeight() / 2.0,
-                StopType.DEMAND,
-                "City"
-            ));
-        }
-
-        // Add facilities as stop candidates
-        for (IndustrialFacility facility : gameMap.getFacilities()) {
-            StopType type = facility.getProducedGoods().isEmpty() ? StopType.DEMAND : StopType.SUPPLY;
-            stopCandidates.add(new StopCandidate(
-                facility.getName(),
-                facility.getStartX() + facility.getWidth() / 2.0,
-                facility.getStartY() + facility.getHeight() / 2.0,
-                type,
-                "Facility"
-            ));
-        }
-
-        // Add other garages as stop candidates
-        for (Garage otherGarage : gameMap.getGarages()) {
-            if (otherGarage != garage) {
-                stopCandidates.add(new StopCandidate(
-                    otherGarage.getName(),
-                    otherGarage.getX() + 0.5, otherGarage.getY() + 0.5,
-                    StopType.NEUTRAL,
-                    "Garage"
-                ));
-            }
-        }
-
-        // Add player-built stops as stop candidates
-        for (Stop stop : gameMap.getStops()) {
-            stopCandidates.add(new StopCandidate(
-                stop.getName(),
-                stop.getPositionX(),
-                stop.getPositionY(),
-                stop.getType(),
-                "Stop"
-            ));
-        }
+        List<StopCandidate> stopCandidates = collectStopCandidates();
 
         if (stopCandidates.size() < 2) {
             messageLabel.setText("Need at least 2 locations (garage, city, facility, or stop) to create a route.");
@@ -413,6 +362,210 @@ public class GaragePane extends VBox {
 
         dialog.setScene(new Scene(layout, 340, 520));
         dialog.show();
+    }
+
+    // -------------------------------------------------------------------------
+    // Edit route dialog
+    // -------------------------------------------------------------------------
+
+    private void openEditRouteDialog() {
+        // Only show vehicles that already have a route assigned
+        List<Vehicle> vehiclesWithRoutes = garage.getStoredVehicles().stream()
+                .filter(v -> v.getAssignedRoute() != null)
+                .collect(Collectors.toList());
+
+        if (vehiclesWithRoutes.isEmpty()) {
+            messageLabel.setText("No vehicles with assigned routes to edit.");
+            return;
+        }
+
+        // Collect stop candidates (same as assign dialog)
+        List<StopCandidate> stopCandidates = collectStopCandidates();
+
+        if (stopCandidates.size() < 2) {
+            messageLabel.setText("Need at least 2 locations to edit a route.");
+            return;
+        }
+
+        Stage dialog = new Stage();
+        dialog.initOwner(ownerStage);
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.setTitle("Edit Route — " + garage.getName());
+
+        // Vehicle selection (only those with routes)
+        ComboBox<Vehicle> vehicleCombo = new ComboBox<>(FXCollections.observableArrayList(vehiclesWithRoutes));
+        vehicleCombo.setPromptText("Select vehicle to edit");
+        vehicleCombo.setPrefWidth(280);
+
+        // Route name
+        TextField routeNameField = new TextField();
+        routeNameField.setPromptText("Route name");
+        routeNameField.setPrefWidth(280);
+
+        // Current route info
+        Label currentRouteLabel = new Label("Current route: (select a vehicle)");
+        currentRouteLabel.setWrapText(true);
+
+        // Stop list for the edited route
+        List<Stop> selectedStops = new ArrayList<>();
+        ListView<String> stopListView = new ListView<>();
+        stopListView.setPrefHeight(120);
+        Label stopCountLabel = new Label("Stops: 0");
+
+        // Circular checkbox
+        CheckBox circularCheck = new CheckBox("Circular route (returns to start)");
+
+        // Stop selection combo
+        ComboBox<StopCandidate> stopCombo = new ComboBox<>(FXCollections.observableArrayList(stopCandidates));
+        stopCombo.setPromptText("Add stop");
+        stopCombo.setPrefWidth(200);
+
+        Button addStopBtn = new Button("+");
+        addStopBtn.setOnAction(e -> {
+            StopCandidate sc = stopCombo.getValue();
+            if (sc == null) return;
+            String stopId = "S-" + System.currentTimeMillis() + "-" + selectedStops.size();
+            Stop stop = new Stop(stopId, sc.name, sc.x, sc.y, sc.type);
+            selectedStops.add(stop);
+            refreshStopListView(stopListView, selectedStops);
+            stopCountLabel.setText("Stops: " + selectedStops.size());
+        });
+
+        Button removeStopBtn = new Button("Remove Last");
+        removeStopBtn.setOnAction(e -> {
+            if (!selectedStops.isEmpty()) {
+                selectedStops.remove(selectedStops.size() - 1);
+                refreshStopListView(stopListView, selectedStops);
+                stopCountLabel.setText("Stops: " + selectedStops.size());
+            }
+        });
+
+        Button clearStopsBtn = new Button("Clear All");
+        clearStopsBtn.setOnAction(e -> {
+            selectedStops.clear();
+            stopListView.getItems().clear();
+            stopCountLabel.setText("Stops: 0");
+        });
+
+        // When a vehicle is selected, populate with its current route
+        vehicleCombo.setOnAction(e -> {
+            Vehicle v = vehicleCombo.getValue();
+            if (v == null || v.getAssignedRoute() == null) return;
+            Route current = v.getAssignedRoute();
+            currentRouteLabel.setText("Current route: " + current.getName()
+                    + " (" + current.getStopCount() + " stops, "
+                    + (current.isCircular() ? "circular" : "linear") + ")");
+            routeNameField.setText(current.getName());
+            circularCheck.setSelected(current.isCircular());
+
+            // Pre-fill stops from current route
+            selectedStops.clear();
+            selectedStops.addAll(current.getStops());
+            refreshStopListView(stopListView, selectedStops);
+            stopCountLabel.setText("Stops: " + selectedStops.size());
+        });
+
+        Label dialogMsg = new Label();
+        dialogMsg.setWrapText(true);
+
+        // Save button
+        Button saveBtn = new Button("Save Route");
+        saveBtn.setOnAction(e -> {
+            Vehicle v = vehicleCombo.getValue();
+            if (v == null) { dialogMsg.setText("Please select a vehicle."); return; }
+            if (selectedStops.size() < 2) { dialogMsg.setText("Add at least 2 stops."); return; }
+
+            String routeId = "R-" + System.currentTimeMillis();
+            String routeName = routeNameField.getText().trim();
+            if (routeName.isEmpty()) {
+                routeName = generateRouteName(selectedStops);
+            }
+
+            Route newRoute = new Route(routeId, routeName, circularCheck.isSelected());
+            for (Stop stop : selectedStops) {
+                newRoute.addStop(stop);
+            }
+
+            v.setAssignedRoute(newRoute);
+            gameMap.addRoute(newRoute);
+
+            refreshVehicleList();
+            if (onChanged != null) onChanged.run();
+            dialog.close();
+        });
+
+        Button cancelBtn = new Button("Cancel");
+        cancelBtn.setOnAction(e -> dialog.close());
+
+        VBox layout = new VBox(10);
+        layout.setPadding(new Insets(14));
+        layout.getChildren().addAll(
+            new Label("Vehicle:"), vehicleCombo,
+            currentRouteLabel,
+            new Label("Route Name:"), routeNameField,
+            new Label("Edit Stops:"),
+            new HBox(8, stopCombo, addStopBtn),
+            new Label("Route Stops:"),
+            stopListView,
+            stopCountLabel,
+            new HBox(8, removeStopBtn, clearStopsBtn),
+            circularCheck,
+            new HBox(10, saveBtn, cancelBtn),
+            dialogMsg
+        );
+
+        dialog.setScene(new Scene(layout, 340, 560));
+        dialog.show();
+    }
+
+    private List<StopCandidate> collectStopCandidates() {
+        List<StopCandidate> stopCandidates = new ArrayList<>();
+
+        stopCandidates.add(new StopCandidate(
+            "Start: " + garage.getName(),
+            garage.getX() + 0.5, garage.getY() + 0.5,
+            StopType.NEUTRAL, "Garage"
+        ));
+
+        for (City city : gameMap.getCities()) {
+            stopCandidates.add(new StopCandidate(
+                city.getName(),
+                city.getStartX() + city.getWidth() / 2.0,
+                city.getStartY() + city.getHeight() / 2.0,
+                StopType.DEMAND, "City"
+            ));
+        }
+
+        for (IndustrialFacility facility : gameMap.getFacilities()) {
+            StopType type = facility.getProducedGoods().isEmpty() ? StopType.DEMAND : StopType.SUPPLY;
+            stopCandidates.add(new StopCandidate(
+                facility.getName(),
+                facility.getStartX() + facility.getWidth() / 2.0,
+                facility.getStartY() + facility.getHeight() / 2.0,
+                type, "Facility"
+            ));
+        }
+
+        for (Garage otherGarage : gameMap.getGarages()) {
+            if (otherGarage != garage) {
+                stopCandidates.add(new StopCandidate(
+                    otherGarage.getName(),
+                    otherGarage.getX() + 0.5, otherGarage.getY() + 0.5,
+                    StopType.NEUTRAL, "Garage"
+                ));
+            }
+        }
+
+        for (Stop stop : gameMap.getStops()) {
+            stopCandidates.add(new StopCandidate(
+                stop.getName(),
+                stop.getPositionX(),
+                stop.getPositionY(),
+                stop.getType(), "Stop"
+            ));
+        }
+
+        return stopCandidates;
     }
 
     private void refreshStopListView(ListView<String> listView, List<Stop> stops) {

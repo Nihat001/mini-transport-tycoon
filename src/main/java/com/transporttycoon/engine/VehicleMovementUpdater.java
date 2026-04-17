@@ -135,6 +135,11 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             return;
         }
 
+        // Vehicle already IDLE and done returning — nothing to do
+        if (status == VehicleStatus.IDLE && vehicle.isReturningToGarage()) {
+            return;
+        }
+
         Route route = vehicle.getAssignedRoute();
         if (route == null || !route.isValid()) {
             return;
@@ -150,21 +155,24 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             vehicle.setStatus(VehicleStatus.MOVING);
         }
 
-        // Linear route: once the vehicle has arrived at the final stop and has no
-        // further path, it stays IDLE permanently at the destination.
-        if (!route.isCircular()
-                && vehicle.getVehicleStopIndex() >= route.getStops().size() - 1
-                && !vehicle.hasActivePath()) {
-            vehicle.setStatus(VehicleStatus.IDLE);
-            return;
-        }
-
         // If the vehicle has no active path, compute the next one
         if (!vehicle.hasActivePath()) {
-            boolean pathReady = computeNextPath(vehicle, route);
-            if (!pathReady) {
-                vehicle.setStatus(VehicleStatus.IDLE);
-                return;
+            boolean pathReady = false;
+            if (vehicle.isReturningToGarage()) {
+                // Try to compute path back to garage
+                pathReady = computePathToGarage(vehicle);
+                // If no path could be computed, vehicle has arrived (already at garage or unreachable)
+                if (!pathReady) {
+                    vehicle.setStatus(VehicleStatus.IDLE);
+                    return;
+                }
+            } else {
+                // Compute path to next stop on the route
+                pathReady = computeNextPath(vehicle, route);
+                if (!pathReady) {
+                    vehicle.setStatus(VehicleStatus.IDLE);
+                    return;
+                }
             }
             vehicle.setStatus(VehicleStatus.MOVING);
         }
@@ -268,6 +276,13 @@ public class VehicleMovementUpdater implements DoubleConsumer {
      * </ul>
      */
     private void onReachedStop(Vehicle vehicle, Route route) {
+        // If the vehicle was returning to garage, it has arrived home — go IDLE.
+        if (vehicle.isReturningToGarage()) {
+            vehicle.setStatus(VehicleStatus.IDLE);
+            vehicle.setCurrentPath(null);
+            return;
+        }
+
         List<Stop> stops = route.getStops();
         int currentIndex = vehicle.getVehicleStopIndex();
         Stop reachedStop = stops.get(currentIndex);
@@ -286,10 +301,12 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             vehicle.setVehicleStopIndex(nextIndex);
             computeNextPath(vehicle, route);
         } else {
-            // Linear one-way: advance until the final stop, then stay IDLE.
+            // Linear: advance until the final stop, then return to garage.
             if (currentIndex >= stops.size() - 1) {
-                // Already at the final destination — do not advance and do not
-                // compute a next path.  updateVehicle will set IDLE after dwell.
+                // Reached the final stop — mark for garage return (will compute path after dwell)
+                vehicle.setReturningToGarage(true);
+                vehicle.setCurrentPath(null);  // Clear old path so garage path computes after dwell
+                vehicle.setPathWaypointIndex(0);  // Reset waypoint index
                 return;
             }
             vehicle.setVehicleStopIndex(currentIndex + 1);
@@ -323,6 +340,39 @@ public class VehicleMovementUpdater implements DoubleConsumer {
 
         if (path.isEmpty() && (fromX != toX || fromY != toY)) {
             // No road connection to the target stop
+            return false;
+        }
+
+        vehicle.setCurrentPath(path);
+        return true;
+    }
+
+    /**
+     * Computes the path from the vehicle's current tile back to its home garage.
+     *
+     * @return {@code true} if a path was found or already at garage, {@code false} if unreachable
+     */
+    private boolean computePathToGarage(Vehicle vehicle) {
+        int fromX = (int) vehicle.getPositionX();
+        int fromY = (int) vehicle.getPositionY();
+        int toX = (int) vehicle.getHomeGarageX();
+        int toY = (int) vehicle.getHomeGarageY();
+
+        System.out.println("[GARAGE] Computing path from (" + fromX + "," + fromY + ") to garage (" + toX + "," + toY + ")");
+
+        // Already at garage
+        if (fromX == toX && fromY == toY) {
+            vehicle.setCurrentPath(null);
+            System.out.println("[GARAGE] Already at garage!");
+            return true;
+        }
+
+        List<int[]> path = PathFinder.findPath(fromX, fromY, toX, toY, map);
+
+        System.out.println("[GARAGE] PathFinder result: " + (path.isEmpty() ? "NO PATH" : "PATH FOUND (" + path.size() + " waypoints)"));
+
+        if (path.isEmpty()) {
+            // No path found and not at garage — unreachable
             return false;
         }
 
