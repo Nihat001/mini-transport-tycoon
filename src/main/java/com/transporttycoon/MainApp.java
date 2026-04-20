@@ -84,7 +84,7 @@ public class MainApp extends Application {
      * Enumeration of available build tools.
      */
     private enum BuildTool {
-        SELECT, ROAD, GARAGE, STOP
+        SELECT, ROAD, GARAGE, STOP, DEMOLISH
     }
 
     /**
@@ -308,7 +308,7 @@ public class MainApp extends Application {
         speed4xButton.setToggleGroup(speedGroup);
         speed1xButton.setSelected(true);
         HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
-        Button[] buildButtons = new Button[4];
+        Button[] buildButtons = new Button[5];
 
         // Enhanced simulation status refresh (M3-33)
         Runnable refreshSimulationDisplay = () -> {
@@ -505,12 +505,16 @@ public class MainApp extends Application {
         stopButton.setText("Build Stop ($" + (long) constructionCostManager.getStopConstructionCost() + ")");
         stopButton.setOnAction(e -> selectTool(BuildTool.STOP, stopButton));
 
+        Button demolishButton = new Button("Demolish");
+        demolishButton.setOnAction(e -> selectTool(BuildTool.DEMOLISH, demolishButton));
+
         buildButtons[0] = selectButton;
         buildButtons[1] = roadButton;
         buildButtons[2] = garageButton;
         buildButtons[3] = stopButton;
+        buildButtons[4] = demolishButton;
 
-        VBox toolBar = new VBox(10, selectButton, roadButton, garageButton, stopButton);
+        VBox toolBar = new VBox(10, selectButton, roadButton, garageButton, stopButton, demolishButton);
         toolBar.setPadding(new Insets(10));
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
@@ -583,6 +587,43 @@ public class MainApp extends Application {
                 if (!garageFound) {
                     infoPanel.setError(""); // Clear any previous error
                 }
+                return;
+            }
+
+            if (currentTool == BuildTool.DEMOLISH) {
+                mapView.setSelectedTile(x, y);
+
+                if (gameMap.canRemoveStopAt(x, y)) {
+                    gameMap.removeStopAt(x, y);
+                    mapView.refresh();
+                    infoPanel.setSuccess("Removed stop at " + x + "," + y);
+                    return;
+                }
+                if (gameMap.hasStopAt(x, y)) {
+                    infoPanel.setError("Cannot demolish stop at " + x + "," + y + " because it is used by a route.");
+                    return;
+                }
+
+                if (gameMap.canRemoveGarageAt(x, y)) {
+                    gameMap.removeGarageAt(x, y);
+                    mapView.setGarages(gameMap.getGarages());
+                    mapView.syncVehiclesFromGarages();
+                    refreshEconomyPanel.run();
+                    infoPanel.setSuccess("Removed garage at " + x + "," + y);
+                    return;
+                }
+                if (gameMap.hasGarageAt(x, y)) {
+                    infoPanel.setError("Cannot demolish garage at " + x + "," + y + " while it stores vehicles.");
+                    return;
+                }
+
+                if (gameMap.removeRoad(x, y)) {
+                    mapView.refresh();
+                    infoPanel.setSuccess("Removed road at " + x + "," + y);
+                    return;
+                }
+
+                infoPanel.setError("Nothing removable at " + x + "," + y);
                 return;
             }
 
