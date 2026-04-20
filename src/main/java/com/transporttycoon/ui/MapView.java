@@ -8,19 +8,31 @@ import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
 import com.transporttycoon.model.tile.Tile;
+import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleType;
 import javafx.application.Platform;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
+import javafx.scene.paint.ImagePattern;
+import javafx.scene.paint.Paint;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Polygon;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
+import javafx.geometry.VPos;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -37,13 +49,86 @@ public class MapView extends Pane {
     private static final double TILE_HEIGHT = 32.0;
     private static final double TILE_ELEVATION = 12.0;
     private static final double MAP_MARGIN = 24.0;
+        private static final String[] CITY_BUILDING_SPRITES = new String[] {
+            "assets/buildings/buildingTiles_000.png",
+            "assets/buildings/buildingTiles_001.png",
+            "assets/buildings/buildingTiles_002.png",
+            "assets/buildings/buildingTiles_003.png",
+            "assets/buildings/buildingTiles_004.png",
+            "assets/buildings/buildingTiles_007.png",
+            "assets/buildings/buildingTiles_008.png",
+            "assets/buildings/buildingTiles_009.png",
+            "assets/buildings/buildingTiles_010.png",
+            "assets/buildings/buildingTiles_011.png",
+            "assets/buildings/buildingTiles_012.png",
+            "assets/buildings/buildingTiles_014.png",
+            "assets/buildings/buildingTiles_015.png",
+            "assets/buildings/buildingTiles_016.png",
+            "assets/buildings/buildingTiles_017.png",
+            "assets/buildings/buildingTiles_018.png",
+            "assets/buildings/buildingTiles_019.png",
+            "assets/buildings/buildingTiles_020.png",
+            "assets/buildings/buildingTiles_021.png",
+            "assets/buildings/buildingTiles_022.png",
+            "assets/buildings/buildingTiles_023.png",
+            "assets/buildings/buildingTiles_024.png",
+            "assets/buildings/buildingTiles_025.png",
+            "assets/buildings/buildingTiles_026.png",
+            "assets/buildings/buildingTiles_027.png",
+            "assets/buildings/buildingTiles_028.png",
+            "assets/buildings/buildingTiles_029.png",
+            "assets/buildings/buildingTiles_030.png",
+            "assets/buildings/buildingTiles_033.png",
+            "assets/buildings/buildingTiles_034.png",
+            "assets/buildings/buildingTiles_035.png",
+            "assets/buildings/buildingTiles_036.png",
+            "assets/buildings/buildingTiles_037.png",
+            "assets/buildings/buildingTiles_038.png",
+            "assets/buildings/buildingTiles_039.png",
+            "assets/buildings/buildingTiles_040.png",
+            "assets/buildings/buildingTiles_041.png",
+            "assets/buildings/buildingTiles_042.png",
+            "assets/buildings/buildingTiles_043.png",
+            "assets/buildings/buildingTiles_044.png",
+            "assets/buildings/buildingTiles_045.png",
+            "assets/buildings/buildingTiles_046.png",
+            "assets/buildings/buildingTiles_047.png",
+            "assets/buildings/buildingTiles_048.png",
+            "assets/buildings/buildingTiles_049.png",
+            "assets/buildings/buildingTiles_050.png",
+            "assets/buildings/buildingTiles_051.png",
+            "assets/buildings/buildingTiles_052.png",
+            "assets/buildings/buildingTiles_053.png",
+            "assets/buildings/buildingTiles_054.png",
+            "assets/buildings/buildingTiles_085.png",
+            "assets/buildings/buildingTiles_092.png",
+            "assets/buildings/buildingTiles_093.png",
+            "assets/buildings/buildingTiles_099.png",
+            "assets/buildings/buildingTiles_100.png",
+            "assets/buildings/buildingTiles_101.png",
+            "assets/buildings/buildingTiles_106.png",
+            "assets/buildings/buildingTiles_107.png",
+            "assets/buildings/buildingTiles_108.png",
+            "assets/buildings/buildingTiles_109.png",
+            "assets/buildings/buildingTiles_113.png",
+            "assets/buildings/buildingTiles_114.png",
+            "assets/buildings/buildingTiles_115.png",
+            "assets/buildings/buildingTiles_116.png",
+            "assets/buildings/buildingTiles_117.png",
+            "assets/buildings/buildingTiles_122.png",
+            "assets/buildings/buildingTiles_123.png",
+            "assets/buildings/buildingTiles_124.png",
+            "assets/buildings/buildingTiles_125.png"
+        };
 
     private final IsometricProjection projection =
             new IsometricProjection(TILE_WIDTH, TILE_HEIGHT, TILE_ELEVATION);
+    private final SpriteRepository sprites = SpriteRepository.getInstance();
 
     private GameMap gameMap;
     private List<Garage> garages = new ArrayList<>();
     private List<Vehicle> vehicles = new ArrayList<>();
+    private final Map<String, Integer> vehicleSpriteFrameById = new HashMap<>();
     private BiConsumer<Integer, Integer> tileClickHandler;
     private Consumer<Vehicle> vehicleClickHandler;
 
@@ -289,6 +374,7 @@ public class MapView extends Pane {
         renderGarageMarkers(context);
         renderAvailableStops(context, collectAssignedStopKeys());
         renderRouteStopMarkers(context);
+        renderLocationLabels(context);
         renderVehicles(context);
         renderSelection(context);
     }
@@ -381,16 +467,19 @@ public class MapView extends Pane {
 
                 IsometricProjection.ScreenPoint point =
                         projection.tileToScreen(x, y, context.originX(), context.originY());
-                drawTileBlock(x, y, point, getTileColor(tile));
+                drawTileBlock(x, y, point, tile);
 
                 if (gameMap.hasRoad(x, y)) {
-                    drawRoadOverlay(x, y, point);
+                    drawRoadOverlay(x, y, point, tile);
+                } else if (tile.getTileType() == TileType.FOREST) {
+                    drawForestOverlay(point);
                 }
             }
         }
     }
 
-    private void drawTileBlock(int tileX, int tileY, IsometricProjection.ScreenPoint point, Color baseColor) {
+    private void drawTileBlock(int tileX, int tileY, IsometricProjection.ScreenPoint point, Tile tile) {
+        Color baseColor = getTileColor(tile);
         Polygon westFace = new Polygon(projection.createWestFace(point.x(), point.y()));
         westFace.setFill(baseColor.deriveColor(0.0, 1.0, 0.65, 1.0));
         westFace.setStroke(Color.color(0, 0, 0, 0.15));
@@ -402,7 +491,8 @@ public class MapView extends Pane {
         eastFace.setStrokeWidth(0.5);
 
         Polygon topFace = new Polygon(projection.createDiamond(point.x(), point.y()));
-        topFace.setFill(baseColor);
+        Paint topFill = resolveTerrainPaint(tile, point);
+        topFace.setFill(topFill != null ? topFill : baseColor);
         topFace.setStroke(Color.color(0, 0, 0, 0.45));
         topFace.setStrokeWidth(0.75);
 
@@ -415,14 +505,143 @@ public class MapView extends Pane {
         getChildren().add(topFace);
     }
 
-    private void drawRoadOverlay(int tileX, int tileY, IsometricProjection.ScreenPoint point) {
-        Polygon road = new Polygon(projection.createInsetDiamond(point.x(), point.y(), 0.52));
-        road.setFill(Color.SADDLEBROWN);
+    private void drawRoadOverlay(int tileX, int tileY, IsometricProjection.ScreenPoint point, Tile tile) {
+        Polygon road = new Polygon(projection.createDiamond(point.x(), point.y()));
+        Paint roadFill = resolveRoadPaint(tileX, tileY, point, tile);
+        road.setFill(roadFill != null ? roadFill : Color.SADDLEBROWN);
         road.setOpacity(0.96);
         road.setStroke(Color.BLACK);
         road.setStrokeWidth(0.4);
         addTileClickHandler(road, tileX, tileY);
         getChildren().add(road);
+    }
+
+    private void drawForestOverlay(IsometricProjection.ScreenPoint point) {
+        sprites.firstAvailable(
+            "assets/roads/coniferShort.png",
+            "assets/roads/coniferAltShort.png",
+            "assets/roads/treeShort.png",
+            "assets/roads/treeAltShort.png"
+        ).ifPresent(treeImage -> {
+            double spriteWidth = projection.getHalfTileWidth() * 0.9;
+            double spriteHeight = projection.getTileHeight() * 0.9;
+
+            ImageView treeView = new ImageView(treeImage);
+            treeView.setFitWidth(spriteWidth);
+            treeView.setFitHeight(spriteHeight);
+            treeView.setPreserveRatio(true);
+            treeView.setMouseTransparent(true);
+            treeView.setX(point.x() - (spriteWidth / 2.0));
+            treeView.setY(point.y() - spriteHeight);
+            getChildren().add(treeView);
+        });
+    }
+
+    private Paint resolveTerrainPaint(Tile tile, IsometricProjection.ScreenPoint point) {
+        if (tile == null) {
+            return null;
+        }
+
+        return switch (tile.getTileType()) {
+            case PLAIN, FOREST, BRIDGE -> createPattern(point.x(), point.y(), 1.0,
+                    "assets/tiles/grass.png",
+                    "assets/roads/grass.png",
+                    "assets/roads/grassWhole.png"
+            );
+            case WATER -> createPattern(point.x(), point.y(), 1.0,
+                    "assets/tiles/water.png",
+                    "assets/roads/water.png"
+            );
+        };
+    }
+
+    private Paint resolveRoadPaint(int tileX, int tileY, IsometricProjection.ScreenPoint point, Tile tile) {
+        String roadSprite = chooseRoadSprite(tileX, tileY, tile);
+        return createPattern(point.x(), point.y(), 1.0,
+                "assets/roads/" + roadSprite,
+                "assets/roads/road.png"
+        );
+    }
+
+    private String chooseRoadSprite(int tileX, int tileY, Tile tile) {
+        boolean north = hasRoadTile(tileX, tileY - 1);
+        boolean east = hasRoadTile(tileX + 1, tileY);
+        boolean south = hasRoadTile(tileX, tileY + 1);
+        boolean west = hasRoadTile(tileX - 1, tileY);
+
+        int count = (north ? 1 : 0) + (east ? 1 : 0) + (south ? 1 : 0) + (west ? 1 : 0);
+
+        if (tile != null && tile.getTileType() == TileType.BRIDGE) {
+            // Atlas orientation uses swapped NS/EW naming versus logical map directions.
+            return (north || south) ? "bridgeEW.png" : "bridgeNS.png";
+        }
+
+        if (count >= 3) {
+            return "crossroad.png";
+        }
+
+        if (count == 2) {
+            if (north && south) {
+                return "roadEW.png";
+            }
+            if (east && west) {
+                return "roadNS.png";
+            }
+            if (north && east) {
+                return "roadES.png";
+            }
+            if (north && west) {
+                return "roadNE.png";
+            }
+            if (south && east) {
+                return "roadSW.png";
+            }
+            if (south && west) {
+                return "roadNW.png";
+            }
+        }
+
+        if (count == 1) {
+            if (north) {
+                return "endE.png";
+            }
+            if (east) {
+                return "endS.png";
+            }
+            if (south) {
+                return "endW.png";
+            }
+            return "endN.png";
+        }
+
+        return "road.png";
+    }
+
+    private boolean hasRoadTile(int x, int y) {
+        return gameMap != null && gameMap.isInsideBounds(x, y) && gameMap.hasRoad(x, y);
+    }
+
+    private Paint createPattern(double centerX, double centerY, double ratio, String... textureCandidates) {
+        if (textureCandidates == null || textureCandidates.length == 0) {
+            return null;
+        }
+
+        return sprites.firstAvailable(textureCandidates)
+                .map(image -> toImagePattern(image, centerX, centerY, ratio))
+                .orElse(null);
+    }
+
+    private ImagePattern toImagePattern(Image image, double centerX, double centerY, double ratio) {
+        double halfWidth = projection.getHalfTileWidth() * ratio;
+        double halfHeight = projection.getHalfTileHeight() * ratio;
+        return new ImagePattern(
+                image,
+                centerX - halfWidth,
+                centerY - halfHeight,
+                halfWidth * 2.0,
+                halfHeight * 2.0,
+                false
+        );
     }
 
     private void renderCityFootprints(RenderContext context) {
@@ -433,6 +652,7 @@ public class MapView extends Pane {
         for (City city : gameMap.getCities()) {
             for (int y = city.getStartY(); y < city.getStartY() + city.getHeight(); y++) {
                 for (int x = city.getStartX(); x < city.getStartX() + city.getWidth(); x++) {
+                    String[] spriteCandidates = getCitySpriteCandidates(x, y);
                     drawFootprintOverlayTile(
                             context,
                             x,
@@ -440,10 +660,24 @@ public class MapView extends Pane {
                             Color.ORANGE,
                             Color.DARKORANGE,
                             city.getStartX(),
-                            city.getStartY());
+                            city.getStartY(),
+                            spriteCandidates);
                 }
             }
         }
+    }
+
+    private String[] getCitySpriteCandidates(int tileX, int tileY) {
+        if (CITY_BUILDING_SPRITES.length == 0) {
+            return new String[0];
+        }
+
+        int offset = Math.floorMod((tileX * 37) + (tileY * 17), CITY_BUILDING_SPRITES.length);
+        String[] ordered = new String[CITY_BUILDING_SPRITES.length];
+        for (int i = 0; i < CITY_BUILDING_SPRITES.length; i++) {
+            ordered[i] = CITY_BUILDING_SPRITES[(offset + i) % CITY_BUILDING_SPRITES.length];
+        }
+        return ordered;
     }
 
     private void renderFacilityFootprints(RenderContext context) {
@@ -452,6 +686,10 @@ public class MapView extends Pane {
         }
 
         for (IndustrialFacility facility : gameMap.getFacilities()) {
+            if (drawFacilitySprite(context, facility)) {
+                continue;
+            }
+
             Color[] colors = getFacilityColors(facility.getName());
             Color fillColor = colors[0];
             Color strokeColor = colors[1];
@@ -471,6 +709,115 @@ public class MapView extends Pane {
         }
     }
 
+    private boolean drawFacilitySprite(RenderContext context, IndustrialFacility facility) {
+        Optional<Image> facilitySprite = sprites.firstAvailable(getFacilitySpriteCandidates(facility.getName()));
+        if (facilitySprite.isEmpty()) {
+            return false;
+        }
+
+        double centerTileX = facility.getStartX() + ((facility.getWidth() - 1) / 2.0);
+        double centerTileY = facility.getStartY() + ((facility.getHeight() - 1) / 2.0);
+        IsometricProjection.ScreenPoint point =
+                projection.tileToScreen(centerTileX, centerTileY, context.originX(), context.originY());
+
+        double footprintWidth = (facility.getWidth() + facility.getHeight()) * projection.getHalfTileWidth();
+        double footprintHeight = (facility.getWidth() + facility.getHeight()) * projection.getHalfTileHeight();
+        double spriteWidth = Math.max(projection.getTileWidth() * 1.25, footprintWidth * 1.12);
+        double spriteHeight = Math.max(projection.getTileHeight() * 2.0, footprintHeight * 1.55);
+
+        ImageView spriteView = new ImageView(facilitySprite.get());
+        spriteView.setFitWidth(spriteWidth);
+        spriteView.setFitHeight(spriteHeight);
+        spriteView.setPreserveRatio(true);
+        spriteView.setX(point.x() - (spriteWidth / 2.0));
+        spriteView.setY(point.y() - spriteHeight + (footprintHeight * 0.55));
+        addTileClickHandler(spriteView, facility.getStartX(), facility.getStartY());
+        getChildren().add(spriteView);
+        return true;
+    }
+
+    private String[] getFacilitySpriteCandidates(String facilityName) {
+        if (isFacilityKind(facilityName, "Mine")) {
+            return new String[] {"assets/buildings/mine.png"};
+        }
+        if (isFacilityKind(facilityName, "Farm")) {
+            return new String[] {"assets/buildings/farm.png"};
+        }
+        if (isFacilityKind(facilityName, "Factory")) {
+            return new String[] {
+                    "assets/buildings/buildingTiles_085.png",
+                    "assets/buildings/garage.png"
+            };
+        }
+        return new String[0];
+    }
+
+    private boolean isFacilityKind(String facilityName, String kind) {
+        return facilityName != null && facilityName.contains(" " + kind);
+    }
+
+    private void renderLocationLabels(RenderContext context) {
+        if (gameMap.getCities() != null) {
+            for (City city : gameMap.getCities()) {
+                drawMapLabel(
+                        city.getName(),
+                        city.getStartX(),
+                        city.getStartY(),
+                        city.getWidth(),
+                        city.getHeight(),
+                        context,
+                        Color.rgb(255, 246, 206));
+            }
+        }
+
+        if (gameMap.getFacilities() != null) {
+            for (IndustrialFacility facility : gameMap.getFacilities()) {
+                drawMapLabel(
+                        facility.getName(),
+                        facility.getStartX(),
+                        facility.getStartY(),
+                        facility.getWidth(),
+                        facility.getHeight(),
+                        context,
+                        Color.WHITE);
+            }
+        }
+    }
+
+    private void drawMapLabel(
+            String text,
+            int startX,
+            int startY,
+            int width,
+            int height,
+            RenderContext context,
+            Color fill
+    ) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+
+        double centerTileX = startX + ((width - 1) / 2.0);
+        double centerTileY = startY + ((height - 1) / 2.0);
+        IsometricProjection.ScreenPoint point =
+                projection.tileToScreen(centerTileX, centerTileY, context.originX(), context.originY());
+
+        double footprintHeight = (width + height) * projection.getHalfTileHeight();
+        double labelY = point.y() + (footprintHeight * 0.58) + 8.0;
+
+        Text label = new Text(text);
+        label.setFont(Font.font("System", FontWeight.BOLD, 11.0));
+        label.setFill(fill);
+        label.setStroke(Color.color(0.03, 0.04, 0.03, 0.82));
+        label.setStrokeWidth(2.2);
+        label.setTextOrigin(VPos.CENTER);
+        label.setMouseTransparent(true);
+        label.setX(point.x() - (label.getLayoutBounds().getWidth() / 2.0));
+        label.setY(labelY);
+
+        getChildren().add(label);
+    }
+
     /**
      * Returns the fill and stroke colors for a facility based on its type name.
      * Different facility types have distinct colors for better visual differentiation.
@@ -479,14 +826,12 @@ public class MapView extends Pane {
      * @return an array with [fillColor, strokeColor]
      */
     private Color[] getFacilityColors(String facilityName) {
-        if (facilityName.startsWith("Coal Mine")) {
+        if (isFacilityKind(facilityName, "Mine")) {
             return new Color[]{Color.DARKGRAY, Color.BLACK};
-        } else if (facilityName.startsWith("Food Farm")) {
+        } else if (isFacilityKind(facilityName, "Farm")) {
             return new Color[]{Color.LIGHTGREEN, Color.DARKGREEN};
-        } else if (facilityName.startsWith("Steel Mill")) {
+        } else if (isFacilityKind(facilityName, "Factory")) {
             return new Color[]{Color.BROWN, Color.DARKRED};
-        } else if (facilityName.startsWith("Food Market")) {
-            return new Color[]{Color.KHAKI, Color.ORANGE};
         } else {
             // Default colors for unknown facility types
             return new Color[]{Color.MEDIUMPURPLE, Color.PURPLE};
@@ -500,10 +845,30 @@ public class MapView extends Pane {
             Color fill,
             Color stroke,
             int clickX,
-            int clickY
+            int clickY,
+            String... spriteCandidates
     ) {
         IsometricProjection.ScreenPoint point =
                 projection.tileToScreen(tileX, tileY, context.originX(), context.originY());
+
+        if (spriteCandidates != null && spriteCandidates.length > 0) {
+            Optional<Image> footprintSprite = sprites.firstAvailable(spriteCandidates);
+            if (footprintSprite.isPresent()) {
+                double spriteWidth = projection.getHalfTileWidth() * 1.45;
+                double spriteHeight = projection.getTileHeight() * 1.9;
+
+                ImageView spriteView = new ImageView(footprintSprite.get());
+                spriteView.setFitWidth(spriteWidth);
+                spriteView.setFitHeight(spriteHeight);
+                spriteView.setPreserveRatio(true);
+                spriteView.setX(point.x() - (spriteWidth / 2.0));
+                spriteView.setY(point.y() - spriteHeight + (projection.getTileElevation() * 0.20));
+                addTileClickHandler(spriteView, clickX, clickY);
+                getChildren().add(spriteView);
+                return;
+            }
+        }
+
         Polygon footprint = new Polygon(projection.createInsetDiamond(point.x(), point.y() - (projection.getTileElevation() * 0.18), 0.16));
         footprint.setFill(fill.deriveColor(0.0, 1.0, 1.0, 0.55));
         footprint.setStroke(stroke);
@@ -521,6 +886,21 @@ public class MapView extends Pane {
             int gx = garage.getX();
             int gy = garage.getY();
             IsometricProjection.ScreenPoint point = projection.tileToScreen(gx, gy, context.originX(), context.originY());
+
+            Optional<Image> garageSprite = sprites.firstAvailable("assets/buildings/garage.png");
+            if (garageSprite.isPresent()) {
+                double spriteWidth = projection.getTileWidth() * 0.95;
+                double spriteHeight = projection.getTileHeight() * 1.75;
+                ImageView spriteView = new ImageView(garageSprite.get());
+                spriteView.setFitWidth(spriteWidth);
+                spriteView.setFitHeight(spriteHeight);
+                spriteView.setPreserveRatio(true);
+                spriteView.setX(point.x() - (spriteWidth / 2.0));
+                spriteView.setY(point.y() - spriteHeight + (projection.getHalfTileHeight() * 0.75));
+                addTileClickHandler(spriteView, gx, gy);
+                getChildren().add(spriteView);
+                continue;
+            }
 
             Polygon marker = new Polygon(
                     projection.createInsetDiamond(point.x(), point.y() - (projection.getTileElevation() * 0.62), 0.50));
@@ -554,8 +934,16 @@ public class MapView extends Pane {
             IsometricProjection.ScreenPoint point =
                     projection.tileToScreen(stop.getPositionX(), stop.getPositionY(), 
                                           context.originX(), context.originY());
-            
-            // Draw as a star/marker with slightly larger size
+
+            int stopTileX = (int) Math.floor(stop.getPositionX());
+            int stopTileY = (int) Math.floor(stop.getPositionY());
+            ImageView stopSprite = createStopSpriteView(stop, point.x(), point.y(), 1.0);
+            if (stopSprite != null) {
+                addTileClickHandler(stopSprite, stopTileX, stopTileY);
+                getChildren().add(stopSprite);
+                continue;
+            }
+
             Circle stopMarker = new Circle(
                     point.x(),
                     point.y() - (projection.getTileElevation() * 0.86),
@@ -563,8 +951,6 @@ public class MapView extends Pane {
             stopMarker.setFill(getStopColor(stop.getType()));
             stopMarker.setStroke(Color.WHITE);
             stopMarker.setStrokeWidth(1.5);
-            int stopTileX = (int) Math.floor(stop.getPositionX());
-            int stopTileY = (int) Math.floor(stop.getPositionY());
             addTileClickHandler(stopMarker, stopTileX, stopTileY);
             getChildren().add(stopMarker);
         }
@@ -589,6 +975,15 @@ public class MapView extends Pane {
 
                 IsometricProjection.ScreenPoint point =
                         projection.tileToScreen(stop.getPositionX(), stop.getPositionY(), context.originX(), context.originY());
+                int stopTileX = (int) Math.floor(stop.getPositionX());
+                int stopTileY = (int) Math.floor(stop.getPositionY());
+                ImageView stopSprite = createStopSpriteView(stop, point.x(), point.y(), 0.88);
+                if (stopSprite != null) {
+                    addTileClickHandler(stopSprite, stopTileX, stopTileY);
+                    getChildren().add(stopSprite);
+                    continue;
+                }
+
                 Circle stopMarker = new Circle(
                         point.x(),
                         point.y() - (projection.getTileElevation() * 0.86),
@@ -597,8 +992,6 @@ public class MapView extends Pane {
                 stopMarker.setStroke(Color.BLACK);
                 stopMarker.setStrokeWidth(0.75);
 
-                int stopTileX = (int) Math.floor(stop.getPositionX());
-                int stopTileY = (int) Math.floor(stop.getPositionY());
                 addTileClickHandler(stopMarker, stopTileX, stopTileY);
                 getChildren().add(stopMarker);
             }
@@ -610,12 +1003,30 @@ public class MapView extends Pane {
             return;
         }
 
+        Set<String> activeVehicleIds = new HashSet<>();
+
         for (Vehicle vehicle : vehicles) {
+            activeVehicleIds.add(vehicle.getId());
             IsometricProjection.ScreenPoint point =
-                    projection.tileToScreen(vehicle.getPositionX(), vehicle.getPositionY(), context.originX(), context.originY());
+                    vehicleToScreen(vehicle, context);
 
             double centerY = point.y() - (projection.getTileElevation() * 0.78);
             double size = projection.getHalfTileHeight() * 0.95;
+            int spriteFrame = resolveVehicleSpriteFrame(vehicle);
+
+            ImageView spriteView = createVehicleSpriteView(vehicle, point.x(), centerY, size, spriteFrame);
+            if (spriteView != null) {
+                Consumer<Vehicle> finalVehicleClickHandler = vehicleClickHandler;
+                spriteView.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+                    if (finalVehicleClickHandler != null) {
+                        finalVehicleClickHandler.accept(vehicle);
+                    }
+                    e.consume();
+                });
+                getChildren().add(spriteView);
+                continue;
+            }
+
             Rectangle vehicleShape = new Rectangle(
                     point.x() - (size / 2.0),
                     centerY - (size / 2.0),
@@ -644,6 +1055,112 @@ public class MapView extends Pane {
 
             getChildren().add(vehicleShape);
         }
+
+        vehicleSpriteFrameById.keySet().retainAll(activeVehicleIds);
+    }
+
+    private IsometricProjection.ScreenPoint vehicleToScreen(Vehicle vehicle, RenderContext context) {
+        return projection.tileToScreen(
+                vehicle.getPositionX() - 0.5,
+                vehicle.getPositionY() - 0.5,
+                context.originX(),
+                context.originY());
+    }
+
+    private int resolveVehicleSpriteFrame(Vehicle vehicle) {
+        List<int[]> path = vehicle.getCurrentPath();
+        int waypointIndex = vehicle.getPathWaypointIndex();
+
+        if (path != null && waypointIndex >= 0 && waypointIndex < path.size()) {
+            int[] waypoint = path.get(waypointIndex);
+            double targetX = waypoint[0] + 0.5;
+            double targetY = waypoint[1] + 0.5;
+
+            double dxTile = targetX - vehicle.getPositionX();
+            double dyTile = targetY - vehicle.getPositionY();
+
+            // Ignore near-zero vectors when the vehicle is exactly on a waypoint.
+            if ((Math.abs(dxTile) + Math.abs(dyTile)) > 1e-5) {
+                double dxScreen = (dxTile - dyTile) * projection.getHalfTileWidth();
+                double dyScreen = (dxTile + dyTile) * projection.getHalfTileHeight();
+                double headingDegrees = Math.toDegrees(Math.atan2(dyScreen, dxScreen));
+
+                int spriteFrame = headingToVehicleFrame(headingDegrees);
+                vehicleSpriteFrameById.put(vehicle.getId(), spriteFrame);
+                return spriteFrame;
+            }
+        }
+
+        return vehicleSpriteFrameById.getOrDefault(vehicle.getId(), 0);
+    }
+
+    private int headingToVehicleFrame(double headingDegrees) {
+        double normalizedHeading = ((headingDegrees % 360.0) + 360.0) % 360.0;
+        double frameOffset = ((normalizedHeading - 225.0) + 360.0) % 360.0;
+        return Math.floorMod((int) Math.round(frameOffset / 22.5), 16);
+    }
+
+    private ImageView createVehicleSpriteView(Vehicle vehicle, double centerX, double centerY, double baseSize, int frame) {
+        String[] spriteCandidates = switch (vehicle.getType()) {
+            case TRUCK -> new String[] {
+                    vehicleFramePath("assets/vehicles/Civilian/Blue/Truck 1/carBlue6", frame),
+                    vehicleFramePath("assets/vehicles/Civilian/Black/Truck 1/carBlack6", frame),
+                    vehicleFramePath("assets/vehicles/Civilian/Red/Truck 1/carRed6", frame),
+                    "assets/vehicles/Civilian/Blue/Truck 1/carBlue6_000.png"
+            };
+            case BUS -> new String[] {
+                    vehicleFramePath("assets/vehicles/Civilian/Red/Bus 1/busRed1", frame),
+                    "assets/vehicles/bus.png",
+                    "assets/vehicles/Civilian/Red/Bus 1/busRed1_000.png",
+                    "assets/vehicles/Civilian/Blue/Sedan 1/carBlue2_000.png",
+                    "assets/vehicles/Civilian/Silver/Sedan 1/carSilver2_000.png",
+                    "assets/vehicles/Civilian/Red/Pick-up 1/carRed1_000.png"
+            };
+        };
+
+        Optional<Image> sprite = sprites.firstAvailable(spriteCandidates);
+        if (sprite.isEmpty()) {
+            return null;
+        }
+
+        ImageView spriteView = new ImageView(sprite.get());
+        double width = baseSize * 1.55;
+        double height = baseSize * 1.25;
+        spriteView.setFitWidth(width);
+        spriteView.setFitHeight(height);
+        spriteView.setPreserveRatio(true);
+        spriteView.setX(centerX - (width / 2.0));
+        spriteView.setY(centerY - (height / 2.0));
+        return spriteView;
+    }
+
+    private String vehicleFramePath(String prefix, int frame) {
+        int clampedFrame = Math.floorMod(frame, 16);
+        return String.format("%s_%03d.png", prefix, clampedFrame);
+    }
+
+    private ImageView createStopSpriteView(Stop stop, double centerX, double tileCenterY, double scale) {
+        Optional<Image> sprite = sprites.firstAvailable(getStopSpriteCandidates(stop));
+        if (sprite.isEmpty()) {
+            return null;
+        }
+
+        double width = projection.getHalfTileWidth() * 1.15 * scale;
+        double height = projection.getTileHeight() * 1.25 * scale;
+        ImageView spriteView = new ImageView(sprite.get());
+        spriteView.setFitWidth(width);
+        spriteView.setFitHeight(height);
+        spriteView.setPreserveRatio(true);
+        spriteView.setX(centerX - (width / 2.0));
+        spriteView.setY(tileCenterY - height + (projection.getHalfTileHeight() * 0.70));
+        return spriteView;
+    }
+
+    private String[] getStopSpriteCandidates(Stop stop) {
+        if (stop != null && stop.getType() == StopType.SUPPLY) {
+            return new String[] {"assets/stops/cargo_stop.png"};
+        }
+        return new String[] {"assets/stops/passenger_stop.png"};
     }
 
     private void renderSelection(RenderContext context) {

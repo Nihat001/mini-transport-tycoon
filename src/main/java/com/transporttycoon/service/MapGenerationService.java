@@ -11,8 +11,10 @@ import com.transporttycoon.model.tile.WaterTile;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.Random;
 import java.util.Set;
@@ -47,6 +49,18 @@ public class MapGenerationService {
     private static final int MIN_FACILITY_SIZE = 1;
     private static final int MAX_FACILITY_SIZE = 3;
     private static final int TARGET_FACILITY_COUNT = 40; // More facilities per type
+    private static final List<String> CITY_NAME_POOL = List.of(
+            "Budapest", "Baku", "Vienna", "Prague", "Warsaw", "Rome", "Berlin", "Paris",
+            "Madrid", "Lisbon", "Athens", "Ankara", "Tokyo", "Seoul", "Cairo", "Rabat",
+            "Oslo", "Stockholm", "Helsinki", "Copenhagen", "Dublin", "Brussels", "Amsterdam",
+            "Bern", "Sofia", "Bucharest", "Belgrade", "Tbilisi", "Riga", "Vilnius", "Tallinn",
+            "London", "Reykjavik", "Luxembourg", "Ljubljana", "Zagreb", "Sarajevo", "Skopje",
+            "Tirana", "Podgorica", "Bratislava", "Chisinau", "Kyiv", "Yerevan", "Nicosia",
+            "Valletta", "Jakarta", "Bangkok", "Hanoi", "Manila", "Singapore", "Canberra",
+            "Wellington", "Ottawa", "Washington", "Mexico City", "Brasilia", "Buenos Aires",
+            "Santiago", "Lima", "Bogota", "Quito", "Montevideo", "Nairobi", "Pretoria",
+            "Accra", "Dakar", "Tunis", "Algiers", "Doha", "Riyadh", "Amman", "Beirut"
+    );
     
     private final Random random;
     private final StopPlacementService stopPlacementService;
@@ -548,7 +562,7 @@ public class MapGenerationService {
                 }
                 
                 if (canPlaceCity(startX, startY, cityWidth, cityHeight)) {
-                    City city = new City(startX, startY, cityWidth, cityHeight, "City " + (citiesPlaced + 1));
+                    City city = new City(startX, startY, cityWidth, cityHeight, cityNameForIndex(citiesPlaced));
                     generatedCities.add(city);
                     markCityArea(startX, startY, cityWidth, cityHeight);
                     citiesPlaced++;
@@ -578,7 +592,7 @@ public class MapGenerationService {
                 for (int y = 0; y <= mapHeight - height; y++) {
                     for (int x = 0; x <= mapWidth - width; x++) {
                         if (canPlaceCity(x, y, width, height)) {
-                            City city = new City(x, y, width, height, "City 1");
+                            City city = new City(x, y, width, height, cityNameForIndex(generatedCities.size()));
                             generatedCities.add(city);
                             markCityArea(x, y, width, height);
                             return;
@@ -646,6 +660,13 @@ public class MapGenerationService {
         // This allows cities to exist on the terrain without modifying the underlying tile type
     }
 
+    private String cityNameForIndex(int index) {
+        if (index < CITY_NAME_POOL.size()) {
+            return CITY_NAME_POOL.get(index);
+        }
+        return CITY_NAME_POOL.get(index % CITY_NAME_POOL.size()) + " " + ((index / CITY_NAME_POOL.size()) + 1);
+    }
+
     /**
      * Generates industrial facilities with multi-tile footprints on plains terrain.
      * Facilities are placed on suitable plain tiles away from water, forests, and cities.
@@ -654,10 +675,9 @@ public class MapGenerationService {
      * <p>This implements M3-15: Place industrial facilities with multi-tile footprint on generated map.
      * Facilities include:
      * <ul>
-     *   <li>Coal Mine - Produces coal (2 facilities, size 3x3)</li>
-     *   <li>Food Farm - Produces food (2 facilities, size 4x3)</li>
-     *   <li>Steel Mill - Consumes coal, produces steel (2 facilities, size 3x4)</li>
-     *   <li>Food Market - Produces food (2 facilities, size 2x2)</li>
+     *   <li>Mine - Produces coal</li>
+     *   <li>Farm - Produces food</li>
+     *   <li>Factory - Consumes coal and produces steel</li>
      * </ul>
      * </p>
      */
@@ -670,26 +690,29 @@ public class MapGenerationService {
         int targetFacilities = Math.max(6, Math.min(TARGET_FACILITY_COUNT, (mapWidth * mapHeight) / 300));
         
         // Define facility types with their names, sizes, produced goods, and consumed goods
-        // Format: {facilityName, width, height, producedGood, consumedGood}
+        // Format: {facilityKind, width, height, producedGood, consumedGood}
         Object[][] facilityConfigs = {
-            {"Coal Mine", 2, 2, GoodsType.COAL, null},
-            {"Food Farm", 2, 2, GoodsType.FOOD, null},
-            {"Steel Mill", 2, 2, GoodsType.STEEL, GoodsType.COAL},
-            {"Food Market", 2, 2, GoodsType.FOOD, null}
+            {"Mine", 2, 2, GoodsType.COAL, null},
+            {"Farm", 2, 2, GoodsType.FOOD, null},
+            {"Factory", 2, 2, GoodsType.STEEL, GoodsType.COAL}
         };
         
-        int facilitiesPlaced = 0;
+        Map<String, Integer> facilityNameCounts = new HashMap<>();
+        int baseInstancesPerKind = Math.max(1, targetFacilities / facilityConfigs.length);
+        int extraInstances = targetFacilities % facilityConfigs.length;
         
-        for (Object[] config : facilityConfigs) {
-            String facilityName = (String) config[0];
+        for (int configIndex = 0; configIndex < facilityConfigs.length; configIndex++) {
+            Object[] config = facilityConfigs[configIndex];
+            String facilityKind = (String) config[0];
             int facilityWidth = (int) config[1];
             int facilityHeight = (int) config[2];
             GoodsType producedGood = (GoodsType) config[3];
             GoodsType consumedGood = (GoodsType) config[4];
+            int targetInstancesForKind = baseInstancesPerKind + (configIndex < extraInstances ? 1 : 0);
             
-            for (int instanceCount = 0; instanceCount < 3 && facilitiesPlaced < targetFacilities; instanceCount++) {
+            for (int instanceCount = 0; instanceCount < targetInstancesForKind; instanceCount++) {
                 int attempts = 0;
-                while (attempts < 20 && facilitiesPlaced < targetFacilities) {
+                while (attempts < 40) {
                     int startX = random.nextInt(Math.max(1, mapWidth - facilityWidth + 1));
                     int startY = random.nextInt(Math.max(1, mapHeight - facilityHeight + 1));
                     
@@ -706,18 +729,68 @@ public class MapGenerationService {
                         
                         IndustrialFacility facility = new IndustrialFacility(
                             startX, startY, facilityWidth, facilityHeight,
-                            facilityName + " " + (facilitiesPlaced + 1),
+                            facilityNameForLocation(startX, startY, facilityWidth, facilityHeight, facilityKind, facilityNameCounts),
                             produced, consumed
                         );
                         
                         generatedFacilities.add(facility);
-                        facilitiesPlaced++;
                         break;
                     }
                     attempts++;
                 }
             }
         }
+    }
+
+    private String facilityNameForLocation(
+            int startX,
+            int startY,
+            int width,
+            int height,
+            String facilityKind,
+            Map<String, Integer> facilityNameCounts
+    ) {
+        String cityName = nearestCityName(startX + ((width - 1) / 2.0), startY + ((height - 1) / 2.0));
+        String baseName = cityName + " " + facilityKind;
+        int count = facilityNameCounts.getOrDefault(baseName, 0) + 1;
+        facilityNameCounts.put(baseName, count);
+
+        if (count == 1) {
+            return baseName;
+        }
+        return baseName + " " + toRomanNumeral(count);
+    }
+
+    private String nearestCityName(double x, double y) {
+        if (generatedCities == null || generatedCities.isEmpty()) {
+            return cityNameForIndex(0);
+        }
+
+        City nearest = null;
+        double bestDistanceSquared = Double.MAX_VALUE;
+        for (City city : generatedCities) {
+            double cityCenterX = city.getStartX() + ((city.getWidth() - 1) / 2.0);
+            double cityCenterY = city.getStartY() + ((city.getHeight() - 1) / 2.0);
+            double dx = cityCenterX - x;
+            double dy = cityCenterY - y;
+            double distanceSquared = (dx * dx) + (dy * dy);
+            if (distanceSquared < bestDistanceSquared) {
+                bestDistanceSquared = distanceSquared;
+                nearest = city;
+            }
+        }
+
+        return nearest != null ? nearest.getName() : cityNameForIndex(0);
+    }
+
+    private String toRomanNumeral(int value) {
+        return switch (value) {
+            case 2 -> "II";
+            case 3 -> "III";
+            case 4 -> "IV";
+            case 5 -> "V";
+            default -> String.valueOf(value);
+        };
     }
     
     /**

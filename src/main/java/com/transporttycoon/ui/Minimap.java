@@ -297,18 +297,20 @@ public class Minimap extends Pane {
      * @return the color for this facility type
      */
     private Color getFacilityColor(String facilityName) {
-        if (facilityName.startsWith("Coal Mine")) {
+        if (isFacilityKind(facilityName, "Mine")) {
             return Color.DARKGRAY;
-        } else if (facilityName.startsWith("Food Farm")) {
+        } else if (isFacilityKind(facilityName, "Farm")) {
             return Color.LIGHTGREEN;
-        } else if (facilityName.startsWith("Steel Mill")) {
+        } else if (isFacilityKind(facilityName, "Factory")) {
             return Color.BROWN;
-        } else if (facilityName.startsWith("Food Market")) {
-            return Color.KHAKI;
         } else {
             // Default color for unknown facility types
             return Color.PURPLE;
         }
+    }
+
+    private boolean isFacilityKind(String facilityName, String kind) {
+        return facilityName != null && facilityName.contains(" " + kind);
     }
 
     /**

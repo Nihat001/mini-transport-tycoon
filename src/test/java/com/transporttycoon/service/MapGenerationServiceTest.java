@@ -3,9 +3,12 @@ package com.transporttycoon.service;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.tile.TileType;
+import com.transporttycoon.model.goods.GoodsType;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -450,6 +453,21 @@ class MapGenerationServiceTest {
         // Small maps should still have at least 3 cities
         assertTrue(map.getCities().size() >= 3, "Small map should have at least 3 cities");
     }
+
+    @Test
+    void testGeneratedCitiesUseWorldCapitalNames() {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(50, 50);
+
+        Set<String> cityNames = new HashSet<>();
+        for (var city : map.getCities()) {
+            assertFalse(city.getName().startsWith("City "), "Generated cities should use real names");
+            assertTrue(cityNames.add(city.getName()), "City names should be unique on one map");
+        }
+
+        assertTrue(cityNames.contains("Budapest"), "City name pool should include Budapest");
+        assertTrue(cityNames.contains("Baku"), "City name pool should include Baku");
+    }
     
     @Test
     void testFacilityGeneration() {
@@ -461,6 +479,44 @@ class MapGenerationServiceTest {
         
         // Should generate reasonable number of facilities
         assertTrue(map.getFacilities().size() <= 40, "Should have at most 40 facilities on 50x50 map");
+    }
+
+    @Test
+    void testGeneratedFacilitiesIncludeFactoriesWithGoodsProfile() {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(30, 20);
+
+        assertTrue(map.getFacilities().stream().anyMatch(facility -> facility.getName().contains(" Mine")),
+                "Generated map should include mines");
+        assertTrue(map.getFacilities().stream().anyMatch(facility -> facility.getName().contains(" Farm")),
+                "Generated map should include farms");
+        assertTrue(map.getFacilities().stream().anyMatch(facility -> facility.getName().contains(" Factory")),
+                "Generated map should include factories");
+
+        for (var facility : map.getFacilities()) {
+            if (facility.getName().contains(" Mine")) {
+                assertTrue(facility.getProducedGoods().contains(GoodsType.COAL), "Mines should produce coal");
+            } else if (facility.getName().contains(" Farm")) {
+                assertTrue(facility.getProducedGoods().contains(GoodsType.FOOD), "Farms should produce food");
+            } else if (facility.getName().contains(" Factory")) {
+                assertTrue(facility.getProducedGoods().contains(GoodsType.STEEL), "Factories should produce steel");
+                assertTrue(facility.getConsumedGoods().contains(GoodsType.COAL), "Factories should consume coal");
+            }
+        }
+    }
+
+    @Test
+    void testFacilityNamesUseNearestCity() {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(80, 80);
+
+        for (var facility : map.getFacilities()) {
+            String nearestCityName = nearestCityName(map, facility.getStartX(), facility.getStartY(),
+                    facility.getWidth(), facility.getHeight());
+
+            assertTrue(facility.getName().startsWith(nearestCityName + " "),
+                    "Facility should be named from nearest city: " + facility.getName());
+        }
     }
     
     @Test
@@ -621,5 +677,26 @@ class MapGenerationServiceTest {
     private boolean isAdjacentToFootprint(int x, int y, int startX, int startY, int width, int height) {
         return (x >= startX && x < startX + width && (y == startY - 1 || y == startY + height))
                 || (y >= startY && y < startY + height && (x == startX - 1 || x == startX + width));
+    }
+
+    private String nearestCityName(GameMap map, int startX, int startY, int width, int height) {
+        double facilityCenterX = startX + ((width - 1) / 2.0);
+        double facilityCenterY = startY + ((height - 1) / 2.0);
+        String nearestCityName = null;
+        double bestDistanceSquared = Double.MAX_VALUE;
+
+        for (var city : map.getCities()) {
+            double cityCenterX = city.getStartX() + ((city.getWidth() - 1) / 2.0);
+            double cityCenterY = city.getStartY() + ((city.getHeight() - 1) / 2.0);
+            double dx = cityCenterX - facilityCenterX;
+            double dy = cityCenterY - facilityCenterY;
+            double distanceSquared = (dx * dx) + (dy * dy);
+            if (distanceSquared < bestDistanceSquared) {
+                bestDistanceSquared = distanceSquared;
+                nearestCityName = city.getName();
+            }
+        }
+
+        return nearestCityName;
     }
 }
