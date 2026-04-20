@@ -22,6 +22,10 @@ import javafx.scene.paint.Paint;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Polygon;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
+import javafx.geometry.VPos;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -370,6 +374,7 @@ public class MapView extends Pane {
         renderGarageMarkers(context);
         renderAvailableStops(context, collectAssignedStopKeys());
         renderRouteStopMarkers(context);
+        renderLocationLabels(context);
         renderVehicles(context);
         renderSelection(context);
     }
@@ -749,6 +754,68 @@ public class MapView extends Pane {
 
     private boolean isFacilityKind(String facilityName, String kind) {
         return facilityName != null && facilityName.contains(" " + kind);
+    }
+
+    private void renderLocationLabels(RenderContext context) {
+        if (gameMap.getCities() != null) {
+            for (City city : gameMap.getCities()) {
+                drawMapLabel(
+                        city.getName(),
+                        city.getStartX(),
+                        city.getStartY(),
+                        city.getWidth(),
+                        city.getHeight(),
+                        context,
+                        Color.rgb(255, 246, 206));
+            }
+        }
+
+        if (gameMap.getFacilities() != null) {
+            for (IndustrialFacility facility : gameMap.getFacilities()) {
+                drawMapLabel(
+                        facility.getName(),
+                        facility.getStartX(),
+                        facility.getStartY(),
+                        facility.getWidth(),
+                        facility.getHeight(),
+                        context,
+                        Color.WHITE);
+            }
+        }
+    }
+
+    private void drawMapLabel(
+            String text,
+            int startX,
+            int startY,
+            int width,
+            int height,
+            RenderContext context,
+            Color fill
+    ) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+
+        double centerTileX = startX + ((width - 1) / 2.0);
+        double centerTileY = startY + ((height - 1) / 2.0);
+        IsometricProjection.ScreenPoint point =
+                projection.tileToScreen(centerTileX, centerTileY, context.originX(), context.originY());
+
+        double footprintHeight = (width + height) * projection.getHalfTileHeight();
+        double labelY = point.y() + (footprintHeight * 0.58) + 8.0;
+
+        Text label = new Text(text);
+        label.setFont(Font.font("System", FontWeight.BOLD, 11.0));
+        label.setFill(fill);
+        label.setStroke(Color.color(0.03, 0.04, 0.03, 0.82));
+        label.setStrokeWidth(2.2);
+        label.setTextOrigin(VPos.CENTER);
+        label.setMouseTransparent(true);
+        label.setX(point.x() - (label.getLayoutBounds().getWidth() / 2.0));
+        label.setY(labelY);
+
+        getChildren().add(label);
     }
 
     /**

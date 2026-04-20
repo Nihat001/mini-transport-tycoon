@@ -697,19 +697,22 @@ public class MapGenerationService {
             {"Factory", 2, 2, GoodsType.STEEL, GoodsType.COAL}
         };
         
-        int facilitiesPlaced = 0;
         Map<String, Integer> facilityNameCounts = new HashMap<>();
+        int baseInstancesPerKind = Math.max(1, targetFacilities / facilityConfigs.length);
+        int extraInstances = targetFacilities % facilityConfigs.length;
         
-        for (Object[] config : facilityConfigs) {
+        for (int configIndex = 0; configIndex < facilityConfigs.length; configIndex++) {
+            Object[] config = facilityConfigs[configIndex];
             String facilityKind = (String) config[0];
             int facilityWidth = (int) config[1];
             int facilityHeight = (int) config[2];
             GoodsType producedGood = (GoodsType) config[3];
             GoodsType consumedGood = (GoodsType) config[4];
+            int targetInstancesForKind = baseInstancesPerKind + (configIndex < extraInstances ? 1 : 0);
             
-            for (int instanceCount = 0; instanceCount < 3 && facilitiesPlaced < targetFacilities; instanceCount++) {
+            for (int instanceCount = 0; instanceCount < targetInstancesForKind; instanceCount++) {
                 int attempts = 0;
-                while (attempts < 20 && facilitiesPlaced < targetFacilities) {
+                while (attempts < 40) {
                     int startX = random.nextInt(Math.max(1, mapWidth - facilityWidth + 1));
                     int startY = random.nextInt(Math.max(1, mapHeight - facilityHeight + 1));
                     
@@ -731,7 +734,6 @@ public class MapGenerationService {
                         );
                         
                         generatedFacilities.add(facility);
-                        facilitiesPlaced++;
                         break;
                     }
                     attempts++;

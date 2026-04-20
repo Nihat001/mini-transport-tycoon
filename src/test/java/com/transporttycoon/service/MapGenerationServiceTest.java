@@ -484,7 +484,7 @@ class MapGenerationServiceTest {
     @Test
     void testGeneratedFacilitiesIncludeFactoriesWithGoodsProfile() {
         MapGenerationService service = new MapGenerationService(new Random(42));
-        GameMap map = service.generateMap(80, 80);
+        GameMap map = service.generateMap(30, 20);
 
         assertTrue(map.getFacilities().stream().anyMatch(facility -> facility.getName().contains(" Mine")),
                 "Generated map should include mines");
