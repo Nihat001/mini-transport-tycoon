@@ -25,6 +25,7 @@ import javafx.scene.shape.Polygon;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.geometry.Point2D;
 import javafx.geometry.VPos;
 
 import java.util.ArrayList;
@@ -49,6 +50,7 @@ public class MapView extends Pane {
     private static final double TILE_HEIGHT = 32.0;
     private static final double TILE_ELEVATION = 12.0;
     private static final double MAP_MARGIN = 24.0;
+    private static final double SPRITE_OPACITY_THRESHOLD = 0.10;
         private static final String[] CITY_BUILDING_SPRITES = new String[] {
             "assets/buildings/buildingTiles_000.png",
             "assets/buildings/buildingTiles_001.png",
@@ -659,8 +661,8 @@ public class MapView extends Pane {
                             y,
                             Color.ORANGE,
                             Color.DARKORANGE,
-                            city.getStartX(),
-                            city.getStartY(),
+                            x,
+                            y,
                             spriteCandidates);
                 }
             }
@@ -686,10 +688,6 @@ public class MapView extends Pane {
         }
 
         for (IndustrialFacility facility : gameMap.getFacilities()) {
-            if (drawFacilitySprite(context, facility)) {
-                continue;
-            }
-
             Color[] colors = getFacilityColors(facility.getName());
             Color fillColor = colors[0];
             Color strokeColor = colors[1];
@@ -702,10 +700,11 @@ public class MapView extends Pane {
                             y,
                             fillColor,
                             strokeColor,
-                            facility.getStartX(),
-                            facility.getStartY());
+                            x,
+                            y);
                 }
             }
+            drawFacilitySprite(context, facility);
         }
     }
 
@@ -724,14 +723,14 @@ public class MapView extends Pane {
         double footprintHeight = (facility.getWidth() + facility.getHeight()) * projection.getHalfTileHeight();
         double spriteWidth = Math.max(projection.getTileWidth() * 1.25, footprintWidth * 1.12);
         double spriteHeight = Math.max(projection.getTileHeight() * 2.0, footprintHeight * 1.55);
+        double footprintBottomY = point.y() + (footprintHeight / 2.0);
 
         ImageView spriteView = new ImageView(facilitySprite.get());
         spriteView.setFitWidth(spriteWidth);
         spriteView.setFitHeight(spriteHeight);
         spriteView.setPreserveRatio(true);
-        spriteView.setX(point.x() - (spriteWidth / 2.0));
-        spriteView.setY(point.y() - spriteHeight + (footprintHeight * 0.55));
-        addTileClickHandler(spriteView, facility.getStartX(), facility.getStartY());
+        placeSpriteByOpaqueFooting(spriteView, facilitySprite.get(), point.x(), footprintBottomY);
+        addOpaqueSpriteClickHandler(spriteView, facilitySprite.get(), facility.getStartX(), facility.getStartY());
         getChildren().add(spriteView);
         return true;
     }
@@ -766,7 +765,7 @@ public class MapView extends Pane {
                         city.getWidth(),
                         city.getHeight(),
                         context,
-                        Color.rgb(255, 246, 206));
+                        Color.WHITE);
             }
         }
 
@@ -802,19 +801,33 @@ public class MapView extends Pane {
         IsometricProjection.ScreenPoint point =
                 projection.tileToScreen(centerTileX, centerTileY, context.originX(), context.originY());
 
-        double footprintHeight = (width + height) * projection.getHalfTileHeight();
-        double labelY = point.y() + (footprintHeight * 0.58) + 8.0;
+        double labelY = point.y() - projection.getTileElevation() - 4.0;
+
+        Font labelFont = Font.font("System", FontWeight.BOLD, 11.0);
+
+        Text outline = new Text(text);
+        outline.setFont(labelFont);
+        outline.setFill(Color.color(0.02, 0.025, 0.02, 0.82));
+        outline.setStroke(Color.color(0.02, 0.025, 0.02, 0.88));
+        outline.setStrokeWidth(3.0);
+        outline.setTextOrigin(VPos.CENTER);
+        outline.setMouseTransparent(true);
 
         Text label = new Text(text);
-        label.setFont(Font.font("System", FontWeight.BOLD, 11.0));
+        label.setFont(labelFont);
         label.setFill(fill);
-        label.setStroke(Color.color(0.03, 0.04, 0.03, 0.82));
-        label.setStrokeWidth(2.2);
+        label.setStroke(Color.TRANSPARENT);
+        label.setStrokeWidth(0.0);
         label.setTextOrigin(VPos.CENTER);
         label.setMouseTransparent(true);
-        label.setX(point.x() - (label.getLayoutBounds().getWidth() / 2.0));
+
+        double labelX = point.x() - (label.getLayoutBounds().getWidth() / 2.0);
+        outline.setX(labelX);
+        outline.setY(labelY);
+        label.setX(labelX);
         label.setY(labelY);
 
+        getChildren().add(outline);
         getChildren().add(label);
     }
 
@@ -851,6 +864,13 @@ public class MapView extends Pane {
         IsometricProjection.ScreenPoint point =
                 projection.tileToScreen(tileX, tileY, context.originX(), context.originY());
 
+        Polygon footprint = new Polygon(projection.createInsetDiamond(point.x(), point.y() - (projection.getTileElevation() * 0.18), 0.16));
+        footprint.setFill(fill.deriveColor(0.0, 1.0, 1.0, 0.55));
+        footprint.setStroke(stroke);
+        footprint.setStrokeWidth(0.9);
+        addTileClickHandler(footprint, clickX, clickY);
+        getChildren().add(footprint);
+
         if (spriteCandidates != null && spriteCandidates.length > 0) {
             Optional<Image> footprintSprite = sprites.firstAvailable(spriteCandidates);
             if (footprintSprite.isPresent()) {
@@ -861,20 +881,12 @@ public class MapView extends Pane {
                 spriteView.setFitWidth(spriteWidth);
                 spriteView.setFitHeight(spriteHeight);
                 spriteView.setPreserveRatio(true);
-                spriteView.setX(point.x() - (spriteWidth / 2.0));
-                spriteView.setY(point.y() - spriteHeight + (projection.getTileElevation() * 0.20));
-                addTileClickHandler(spriteView, clickX, clickY);
+                placeSpriteByOpaqueFooting(spriteView, footprintSprite.get(), point.x(), point.y() + projection.getHalfTileHeight());
+                addOpaqueSpriteClickHandler(spriteView, footprintSprite.get(), clickX, clickY);
                 getChildren().add(spriteView);
                 return;
             }
         }
-
-        Polygon footprint = new Polygon(projection.createInsetDiamond(point.x(), point.y() - (projection.getTileElevation() * 0.18), 0.16));
-        footprint.setFill(fill.deriveColor(0.0, 1.0, 1.0, 0.55));
-        footprint.setStroke(stroke);
-        footprint.setStrokeWidth(0.9);
-        addTileClickHandler(footprint, clickX, clickY);
-        getChildren().add(footprint);
     }
 
     private void renderGarageMarkers(RenderContext context) {
@@ -895,8 +907,7 @@ public class MapView extends Pane {
                 spriteView.setFitWidth(spriteWidth);
                 spriteView.setFitHeight(spriteHeight);
                 spriteView.setPreserveRatio(true);
-                spriteView.setX(point.x() - (spriteWidth / 2.0));
-                spriteView.setY(point.y() - spriteHeight + (projection.getHalfTileHeight() * 0.75));
+                placeSpriteByOpaqueFooting(spriteView, garageSprite.get(), point.x(), point.y() + projection.getHalfTileHeight());
                 addTileClickHandler(spriteView, gx, gy);
                 getChildren().add(spriteView);
                 continue;
@@ -1151,8 +1162,7 @@ public class MapView extends Pane {
         spriteView.setFitWidth(width);
         spriteView.setFitHeight(height);
         spriteView.setPreserveRatio(true);
-        spriteView.setX(centerX - (width / 2.0));
-        spriteView.setY(tileCenterY - height + (projection.getHalfTileHeight() * 0.70));
+        placeSpriteByOpaqueFooting(spriteView, sprite.get(), centerX, tileCenterY + projection.getHalfTileHeight());
         return spriteView;
     }
 
@@ -1168,8 +1178,46 @@ public class MapView extends Pane {
             return;
         }
 
+        if (gameMap != null) {
+            for (City city : gameMap.getCities()) {
+                if (city.contains(selectedTileX, selectedTileY)) {
+                    renderSelectionFootprint(
+                            context,
+                            city.getStartX(),
+                            city.getStartY(),
+                            city.getEndX(),
+                            city.getEndY());
+                    return;
+                }
+            }
+
+            for (IndustrialFacility facility : gameMap.getFacilities()) {
+                if (facility.contains(selectedTileX, selectedTileY)) {
+                    renderSelectionFootprint(
+                            context,
+                            facility.getStartX(),
+                            facility.getStartY(),
+                            facility.getEndX(),
+                            facility.getEndY());
+                    return;
+                }
+            }
+        }
+
+        renderSelectionTile(context, selectedTileX, selectedTileY);
+    }
+
+    private void renderSelectionFootprint(RenderContext context, int startX, int startY, int endX, int endY) {
+        for (int y = startY; y < endY; y++) {
+            for (int x = startX; x < endX; x++) {
+                renderSelectionTile(context, x, y);
+            }
+        }
+    }
+
+    private void renderSelectionTile(RenderContext context, int tileX, int tileY) {
         IsometricProjection.ScreenPoint point =
-                projection.tileToScreen(selectedTileX, selectedTileY, context.originX(), context.originY());
+                projection.tileToScreen(tileX, tileY, context.originX(), context.originY());
         Polygon outer = new Polygon(projection.createDiamond(point.x(), point.y()));
         outer.setFill(Color.TRANSPARENT);
         outer.setStroke(Color.YELLOW);
@@ -1191,7 +1239,125 @@ public class MapView extends Pane {
             if (tileClickHandler != null) {
                 tileClickHandler.accept(tileX, tileY);
             }
+            e.consume();
         });
+    }
+
+    private void addOpaqueSpriteClickHandler(ImageView imageView, Image image, int objectTileX, int objectTileY) {
+        imageView.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+            if (tileClickHandler == null) {
+                e.consume();
+                return;
+            }
+
+            if (isOpaqueSpritePixel(imageView, image, e.getX(), e.getY())) {
+                tileClickHandler.accept(objectTileX, objectTileY);
+            } else {
+                dispatchTileClickAt(imageView.localToParent(e.getX(), e.getY()));
+            }
+            e.consume();
+        });
+    }
+
+    private boolean isOpaqueSpritePixel(ImageView imageView, Image image, double localX, double localY) {
+        if (image == null || image.getPixelReader() == null) {
+            return true;
+        }
+
+        double displayedWidth = imageView.getBoundsInLocal().getWidth();
+        double displayedHeight = imageView.getBoundsInLocal().getHeight();
+        if (displayedWidth <= 0.0 || displayedHeight <= 0.0
+                || localX < 0.0 || localY < 0.0
+                || localX >= displayedWidth || localY >= displayedHeight) {
+            return false;
+        }
+
+        int pixelX = clamp((int) Math.floor((localX / displayedWidth) * image.getWidth()), 0, (int) image.getWidth() - 1);
+        int pixelY = clamp((int) Math.floor((localY / displayedHeight) * image.getHeight()), 0, (int) image.getHeight() - 1);
+        return image.getPixelReader().getColor(pixelX, pixelY).getOpacity() > SPRITE_OPACITY_THRESHOLD;
+    }
+
+    private void placeSpriteByOpaqueFooting(ImageView imageView, Image image, double anchorX, double anchorY) {
+        SpriteOpaqueBounds opaqueBounds = findOpaqueBounds(image);
+        double displayedWidth = getDisplayedSpriteWidth(imageView, image);
+        double displayedHeight = getDisplayedSpriteHeight(imageView, image);
+        double scaleX = displayedWidth / image.getWidth();
+        double scaleY = displayedHeight / image.getHeight();
+
+        double opaqueCenterX = ((opaqueBounds.minX() + opaqueBounds.maxX() + 1.0) / 2.0) * scaleX;
+        double opaqueBottomY = (opaqueBounds.maxY() + 1.0) * scaleY;
+
+        imageView.setX(anchorX - opaqueCenterX);
+        imageView.setY(anchorY - opaqueBottomY);
+    }
+
+    private SpriteOpaqueBounds findOpaqueBounds(Image image) {
+        if (image == null || image.getPixelReader() == null) {
+            return new SpriteOpaqueBounds(0, 0, 0, 0);
+        }
+
+        int width = Math.max(1, (int) image.getWidth());
+        int height = Math.max(1, (int) image.getHeight());
+        int minX = width - 1;
+        int minY = height - 1;
+        int maxX = 0;
+        int maxY = 0;
+        boolean found = false;
+
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (image.getPixelReader().getColor(x, y).getOpacity() <= SPRITE_OPACITY_THRESHOLD) {
+                    continue;
+                }
+                minX = Math.min(minX, x);
+                minY = Math.min(minY, y);
+                maxX = Math.max(maxX, x);
+                maxY = Math.max(maxY, y);
+                found = true;
+            }
+        }
+
+        if (!found) {
+            return new SpriteOpaqueBounds(0, 0, width - 1, height - 1);
+        }
+        return new SpriteOpaqueBounds(minX, minY, maxX, maxY);
+    }
+
+    private double getDisplayedSpriteWidth(ImageView imageView, Image image) {
+        if (!imageView.isPreserveRatio()) {
+            return imageView.getFitWidth() > 0.0 ? imageView.getFitWidth() : image.getWidth();
+        }
+        double scale = getPreservedRatioScale(imageView, image);
+        return image.getWidth() * scale;
+    }
+
+    private double getDisplayedSpriteHeight(ImageView imageView, Image image) {
+        if (!imageView.isPreserveRatio()) {
+            return imageView.getFitHeight() > 0.0 ? imageView.getFitHeight() : image.getHeight();
+        }
+        double scale = getPreservedRatioScale(imageView, image);
+        return image.getHeight() * scale;
+    }
+
+    private double getPreservedRatioScale(ImageView imageView, Image image) {
+        double fitWidth = imageView.getFitWidth() > 0.0 ? imageView.getFitWidth() : image.getWidth();
+        double fitHeight = imageView.getFitHeight() > 0.0 ? imageView.getFitHeight() : image.getHeight();
+        return Math.min(fitWidth / image.getWidth(), fitHeight / image.getHeight());
+    }
+
+    private void dispatchTileClickAt(Point2D panePoint) {
+        if (gameMap == null || tileClickHandler == null || panePoint == null) {
+            return;
+        }
+
+        RenderContext context = createRenderContext();
+        IsometricProjection.ScreenPoint tilePoint =
+                screenToTile(panePoint.getX(), panePoint.getY(), context.originX(), context.originY());
+        int tileX = (int) Math.round(tilePoint.x());
+        int tileY = (int) Math.round(tilePoint.y());
+        if (gameMap.isInsideBounds(tileX, tileY)) {
+            tileClickHandler.accept(tileX, tileY);
+        }
     }
 
     private Color getStopColor(StopType type) {
@@ -1230,6 +1396,9 @@ public class MapView extends Pane {
     }
 
     private record MapDimensions(double baseOriginX, double baseOriginY, double width, double height) {
+    }
+
+    private record SpriteOpaqueBounds(int minX, int minY, int maxX, int maxY) {
     }
 
     /**

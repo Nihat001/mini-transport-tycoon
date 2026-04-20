@@ -157,6 +157,34 @@ public class GameMap {
     }
 
     /**
+     * Removes an empty player-placed garage at the given tile.
+     *
+     * @return {@code true} if an empty garage was removed
+     */
+    public boolean removeGarageAt(int x, int y) {
+        for (Garage garage : garages) {
+            if (garage.getX() == x && garage.getY() == y && garage.getVehicleCount() == 0) {
+                return garages.remove(garage);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether a garage exists at the given tile.
+     */
+    public boolean hasGarageAt(int x, int y) {
+        return garages.stream().anyMatch(g -> g.getX() == x && g.getY() == y);
+    }
+
+    /**
+     * Returns whether a garage at the given tile can be safely removed.
+     */
+    public boolean canRemoveGarageAt(int x, int y) {
+        return garages.stream().anyMatch(g -> g.getX() == x && g.getY() == y && g.getVehicleCount() == 0);
+    }
+
+    /**
      * Returns whether a road already exists at the given coordinates.
      *
      * @param x the tile x-coordinate
@@ -198,6 +226,19 @@ public class GameMap {
             throw new IllegalArgumentException("Cannot build road at coordinates: " + x + ", " + y);
         }
         roads[y][x] = true;
+    }
+
+    /**
+     * Removes a player-built road from the given tile.
+     *
+     * @return {@code true} if a road was removed
+     */
+    public boolean removeRoad(int x, int y) {
+        if (!isInsideBounds(x, y) || !roads[y][x]) {
+            return false;
+        }
+        roads[y][x] = false;
+        return true;
     }
 
     /**
@@ -424,6 +465,34 @@ public class GameMap {
     }
 
     /**
+     * Removes an unassigned player-placed stop at the given tile.
+     *
+     * @return {@code true} if a stop was removed
+     */
+    public boolean removeStopAt(int x, int y) {
+        for (Stop stop : stops) {
+            if (isStopAt(stop, x, y) && !isStopUsedByRoute(stop)) {
+                return stops.remove(stop);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether a stop exists at the given tile.
+     */
+    public boolean hasStopAt(int x, int y) {
+        return stops.stream().anyMatch(stop -> isStopAt(stop, x, y));
+    }
+
+    /**
+     * Returns whether the stop at the given tile can be safely removed.
+     */
+    public boolean canRemoveStopAt(int x, int y) {
+        return stops.stream().anyMatch(stop -> isStopAt(stop, x, y) && !isStopUsedByRoute(stop));
+    }
+
+    /**
      * Checks whether the given tile is occupied by a garage, stop, city, or facility.
      *
      * @param x the tile x-coordinate
@@ -441,6 +510,14 @@ public class GameMap {
             return true;
         }
         return facilities.stream().anyMatch(f -> f.contains(x, y));
+    }
+
+    private boolean isStopAt(Stop stop, int x, int y) {
+        return stop != null && (int) stop.getPositionX() == x && (int) stop.getPositionY() == y;
+    }
+
+    private boolean isStopUsedByRoute(Stop stop) {
+        return routes.stream().anyMatch(route -> route.getStops().contains(stop));
     }
 
     private void validateCoordinates(int x, int y) {
