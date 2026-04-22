@@ -1,6 +1,7 @@
 package com.transporttycoon.model.vehicle;
 
 import com.transporttycoon.model.route.Route;
+import com.transporttycoon.model.goods.GoodsType;
 import java.util.List;
 
 /**
@@ -13,6 +14,7 @@ public abstract class Vehicle {
     private double speed;
     private int capacity;
     private int currentLoad;
+    private GoodsType cargoType;
     private double positionX;
     private double positionY;
     private VehicleStatus status;
@@ -70,6 +72,7 @@ public abstract class Vehicle {
         this.positionX = x;
         this.positionY = y;
         this.currentLoad = 0;
+        this.cargoType = null;
         this.status = VehicleStatus.IDLE;
         this.assignedRoute = null;
         this.currentPath = null;
@@ -128,6 +131,13 @@ public abstract class Vehicle {
     }
 
     /**
+     * Returns the type of cargo/passengers currently carried, or null when empty.
+     */
+    public GoodsType getCargoType() {
+        return cargoType;
+    }
+
+    /**
      * Set current load amount.
      *
      * @param load the new load amount
@@ -139,6 +149,11 @@ public abstract class Vehicle {
                     "Load must be between 0 and " + capacity + ", got: " + load);
         }
         this.currentLoad = load;
+        if (load == 0) {
+            this.cargoType = null;
+        } else if (this.cargoType == null) {
+            this.cargoType = defaultCargoType();
+        }
     }
 
     /**
@@ -425,9 +440,29 @@ public abstract class Vehicle {
      * @return actual amount loaded (may be less if at capacity)
      */
     public int load(int amount) {
+        return loadCargo(defaultCargoType(), amount);
+    }
+
+    /**
+     * Load cargo/passengers of a concrete type onto the vehicle.
+     *
+     * @param type cargo type to load
+     * @param amount amount to load
+     * @return actual amount loaded
+     */
+    public int loadCargo(GoodsType type, int amount) {
+        if (type == null || amount <= 0) {
+            return 0;
+        }
+        if (cargoType != null && cargoType != type && currentLoad > 0) {
+            return 0;
+        }
         int space = capacity - currentLoad;
         int loaded = Math.min(space, amount);
-        currentLoad += loaded;
+        if (loaded > 0) {
+            cargoType = type;
+            currentLoad += loaded;
+        }
         return loaded;
     }
 
@@ -440,7 +475,14 @@ public abstract class Vehicle {
     public int unload(int amount) {
         int toUnload = Math.min(currentLoad, amount);
         currentLoad -= toUnload;
+        if (currentLoad == 0) {
+            cargoType = null;
+        }
         return toUnload;
+    }
+
+    private GoodsType defaultCargoType() {
+        return type == VehicleType.BUS ? GoodsType.PASSENGERS : GoodsType.FOOD;
     }
 
     /**

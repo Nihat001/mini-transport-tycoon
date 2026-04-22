@@ -14,6 +14,7 @@ public enum GoodsType {
     PASSENGERS("Passengers", false, 1.0),
     COAL("Coal", true, 0.9),
     STEEL("Steel", true, 1.6),
+    CONSUMER_GOODS("Consumer Goods", true, 1.4),
     FOOD("Food", true, 1.2);
 
     private final String displayName;

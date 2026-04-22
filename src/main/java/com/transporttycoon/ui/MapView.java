@@ -545,12 +545,12 @@ public class MapView extends Pane {
         }
 
         return switch (tile.getTileType()) {
-            case PLAIN, FOREST, BRIDGE -> createPattern(point.x(), point.y(), 1.0,
+            case PLAIN, FOREST -> createPattern(point.x(), point.y(), 1.0,
                     "assets/tiles/grass.png",
                     "assets/roads/grass.png",
                     "assets/roads/grassWhole.png"
             );
-            case WATER -> createPattern(point.x(), point.y(), 1.0,
+            case WATER, BRIDGE -> createPattern(point.x(), point.y(), 1.0,
                     "assets/tiles/water.png",
                     "assets/roads/water.png"
             );

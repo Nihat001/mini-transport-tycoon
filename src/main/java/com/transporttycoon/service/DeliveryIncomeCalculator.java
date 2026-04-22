@@ -157,7 +157,7 @@ public class DeliveryIncomeCalculator {
         return switch (cargoType) {
             case PASSENGERS -> PASSENGER_UNIT_PRICE;
             case COAL -> RAW_MATERIAL_UNIT_PRICE;
-            case FOOD, STEEL -> FINISHED_GOODS_UNIT_PRICE;
+            case FOOD, STEEL, CONSUMER_GOODS -> FINISHED_GOODS_UNIT_PRICE;
         };
     }
 

@@ -3,6 +3,7 @@ package com.transporttycoon.ui;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.facility.IndustrialFacility;
+import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.route.Route;
@@ -99,11 +100,14 @@ public class GaragePane extends VBox {
         Button editRouteBtn = new Button("Edit Vehicle Route");
         editRouteBtn.setOnAction(e -> openEditRouteDialog());
 
+        Button smokeRouteBtn = new Button("Smoke Route: Mine -> Factory -> City");
+        smokeRouteBtn.setOnAction(e -> assignSmokeLogisticsRoute());
+
         messageLabel = new Label();
         messageLabel.setWrapText(true);
 
         getChildren().addAll(title, capacityLabel, vehiclesTitle, vehicleListView,
-                newVehicleBtn, purchaseBox, assignRouteBtn, editRouteBtn, messageLabel);
+                newVehicleBtn, purchaseBox, assignRouteBtn, editRouteBtn, smokeRouteBtn, messageLabel);
 
         // Refresh vehicle status every 500 ms so status reflects live simulation
         Timeline liveRefresh = new Timeline(new KeyFrame(Duration.millis(500), e -> {
@@ -138,6 +142,7 @@ public class GaragePane extends VBox {
         // Status and Load
         sb.append("  Status: ").append(v.getStatus());
         sb.append("  |  Load: ").append(v.getCurrentLoad()).append("/").append(v.getCapacity());
+        sb.append("  |  Cargo: ").append(formatCargo(v));
         if (v.isFull()) {
             sb.append(" [FULL]");
         } else if (v.isEmpty()) {
@@ -170,6 +175,13 @@ public class GaragePane extends VBox {
         sb.append("\n  Maint: $").append(String.format("%.1f", v.getMaintenanceCost())).append("/unit");
 
         return sb.toString();
+    }
+
+    private String formatCargo(Vehicle vehicle) {
+        if (vehicle == null || vehicle.getCargoType() == null || vehicle.isEmpty()) {
+            return "-";
+        }
+        return vehicle.getCargoType().getDisplayName();
     }
 
     private void updateCapacityLabel() {
@@ -361,6 +373,100 @@ public class GaragePane extends VBox {
 
         dialog.setScene(new Scene(layout, 340, 520));
         dialog.show();
+    }
+
+    private void assignSmokeLogisticsRoute() {
+        Vehicle truck = garage.getStoredVehicles().stream()
+                .filter(vehicle -> vehicle.getType() == VehicleType.TRUCK)
+                .filter(vehicle -> vehicle.getAssignedRoute() == null)
+                .findFirst()
+                .orElseGet(() -> garage.getStoredVehicles().stream()
+                        .filter(vehicle -> vehicle.getType() == VehicleType.TRUCK)
+                        .findFirst()
+                        .orElse(null));
+
+        if (truck == null) {
+            messageLabel.setText("Buy a truck in this garage before assigning the smoke route.");
+            return;
+        }
+
+        IndustrialFacility mine = gameMap.getFacilities().stream()
+                .filter(facility -> facility.getProducedGoods().contains(GoodsType.COAL))
+                .findFirst()
+                .orElse(null);
+        IndustrialFacility factory = gameMap.getFacilities().stream()
+                .filter(facility -> facility.getConsumedGoods().contains(GoodsType.COAL)
+                        && facility.getProducedGoods().contains(GoodsType.CONSUMER_GOODS))
+                .findFirst()
+                .orElse(null);
+        City city = gameMap.getCities().stream()
+                .filter(candidate -> candidate.supportsDemandFor(GoodsType.CONSUMER_GOODS))
+                .findFirst()
+                .orElse(null);
+
+        if (mine == null || factory == null || city == null) {
+            messageLabel.setText("Smoke route needs a coal mine, coal-consuming factory, and city.");
+            return;
+        }
+
+        Route route = new Route("SMOKE-" + System.currentTimeMillis(), "Smoke: Coal -> Factory -> City", false);
+        route.addStop(stopForFacility(mine, StopType.SUPPLY));
+        route.addStop(stopForFacility(factory, StopType.SUPPLY));
+        route.addStop(stopForCity(city));
+
+        truck.setAssignedRoute(route);
+        gameMap.addRoute(route);
+        refreshVehicleList();
+        if (onChanged != null) {
+            onChanged.run();
+        }
+        messageLabel.setText("Assigned smoke route to " + truck.getId()
+                + ". Connect the three stops with roads, then start simulation.");
+    }
+
+    private Stop stopForFacility(IndustrialFacility facility, StopType fallbackType) {
+        Stop existing = findStopNear(
+                facility.getStartX(), facility.getStartY(), facility.getWidth(), facility.getHeight());
+        if (existing != null) {
+            return existing;
+        }
+
+        double x = facility.getStartX() + ((facility.getWidth() - 1) / 2.0);
+        double y = facility.getStartY() + ((facility.getHeight() - 1) / 2.0);
+        return new Stop("SMOKE-F-" + facility.getName() + "-" + System.currentTimeMillis(),
+                facility.getName() + " Smoke Stop", x, y, fallbackType);
+    }
+
+    private Stop stopForCity(City city) {
+        Stop existing = findStopNear(city.getStartX(), city.getStartY(), city.getWidth(), city.getHeight());
+        if (existing != null) {
+            return existing;
+        }
+
+        double x = city.getStartX() + ((city.getWidth() - 1) / 2.0);
+        double y = city.getStartY() + ((city.getHeight() - 1) / 2.0);
+        return new Stop("SMOKE-C-" + city.getName() + "-" + System.currentTimeMillis(),
+                city.getName() + " Smoke Stop", x, y, StopType.DEMAND);
+    }
+
+    private Stop findStopNear(int startX, int startY, int width, int height) {
+        return gameMap.getStops().stream()
+                .filter(stop -> isAtOrAdjacentTo(
+                        (int) Math.floor(stop.getPositionX()),
+                        (int) Math.floor(stop.getPositionY()),
+                        startX,
+                        startY,
+                        width,
+                        height))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private boolean isAtOrAdjacentTo(int x, int y, int startX, int startY, int width, int height) {
+        return x >= startX - 1
+                && x <= startX + width
+                && y >= startY - 1
+                && y <= startY + height;
     }
 
     // -------------------------------------------------------------------------

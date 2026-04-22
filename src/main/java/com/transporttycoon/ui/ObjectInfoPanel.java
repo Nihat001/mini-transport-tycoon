@@ -266,6 +266,10 @@ public class ObjectInfoPanel extends VBox {
              .append(", ").append(String.format("%.1f", vehicle.getPositionY())).append(")\n");
         info.append("Speed: ").append(String.format("%.1f", vehicle.getSpeed())).append(" tiles/sec\n");
         info.append("Load: ").append(vehicle.getCurrentLoad()).append("/").append(vehicle.getCapacity());
+        info.append(" | Cargo: ");
+        info.append(vehicle.getCargoType() != null && !vehicle.isEmpty()
+                ? vehicle.getCargoType().getDisplayName()
+                : "-");
         if (vehicle.isFull()) {
             info.append(" (Full)");
         } else if (vehicle.isEmpty()) {

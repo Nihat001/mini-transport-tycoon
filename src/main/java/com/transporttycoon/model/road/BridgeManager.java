@@ -227,6 +227,7 @@ public class BridgeManager {
         // Create and place the bridge
         BridgeTile bridge = new BridgeTile(x, y);
         map.setTile(x, y, bridge);
+        map.buildRoad(x, y);
 
         return bridge;
     }

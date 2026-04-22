@@ -499,7 +499,8 @@ class MapGenerationServiceTest {
             } else if (facility.getName().contains(" Farm")) {
                 assertTrue(facility.getProducedGoods().contains(GoodsType.FOOD), "Farms should produce food");
             } else if (facility.getName().contains(" Factory")) {
-                assertTrue(facility.getProducedGoods().contains(GoodsType.STEEL), "Factories should produce steel");
+                assertTrue(facility.getProducedGoods().contains(GoodsType.CONSUMER_GOODS),
+                        "Factories should produce consumer goods");
                 assertTrue(facility.getConsumedGoods().contains(GoodsType.COAL), "Factories should consume coal");
             }
         }

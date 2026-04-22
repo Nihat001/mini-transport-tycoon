@@ -268,6 +268,14 @@ class BridgeManagerTest {
     }
 
     @Test
+    void buildBridgeShouldAlsoCreateRoadOverlay() {
+        bridgeManager.buildBridge(1, 0, player);
+
+        assertTrue(gameMap.hasRoad(1, 0));
+        assertFalse(gameMap.canBuildRoad(1, 0));
+    }
+
+    @Test
     void buildBridgeShouldDeductCostFromPlayer() {
         double initialMoney = player.getMoney();
         bridgeManager.buildBridge(1, 0, player);

@@ -1,12 +1,19 @@
 package com.transporttycoon.engine;
 
 import com.transporttycoon.model.player.Player;
+import com.transporttycoon.model.facility.City;
+import com.transporttycoon.model.facility.IndustrialFacility;
+import com.transporttycoon.model.goods.GoodsType;
+import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
+import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.vehicle.Bus;
 import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.service.DeliveryIncomeCalculator;
 import org.junit.jupiter.api.Test;
+
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -119,5 +126,51 @@ class DeliveryRewardConnectorTest {
 
         assertEquals(expectedIncome, outcome.income(), 1e-9);
         assertEquals(750.0 + expectedIncome, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void coalToFactoryThenConsumerGoodsToCityShouldGenerateIncome() {
+        GameMap map = new GameMap(8, 3);
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                map.setTile(x, y, new PlainTile(x, y));
+            }
+        }
+
+        IndustrialFacility mine = new IndustrialFacility(0, 0, 1, 1, "Mine",
+                Set.of(GoodsType.COAL), Set.of());
+        mine.setStoredAmount(GoodsType.COAL, 50);
+        IndustrialFacility factory = new IndustrialFacility(3, 0, 1, 1, "Factory",
+                Set.of(GoodsType.CONSUMER_GOODS), Set.of(GoodsType.COAL));
+        City city = new City(6, 0, 1, 1, "City");
+        city.setDemandFor(GoodsType.CONSUMER_GOODS, 50);
+
+        map.addFacility(mine);
+        map.addFacility(factory);
+        map.addCity(city);
+
+        Player player = new Player(1000.0);
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(
+                player, new DeliveryIncomeCalculator(), null, map);
+        Truck truck = new Truck("truck-flow", 0, 0);
+
+        Stop mineStop = new Stop("mine", "Mine Stop", 1, 0, StopType.SUPPLY);
+        Stop factoryStop = new Stop("factory", "Factory Stop", 2, 0, StopType.SUPPLY);
+        Stop cityStop = new Stop("city", "City Stop", 5, 0, StopType.DEMAND);
+
+        connector.onStopArrival(truck, mineStop);
+        assertEquals(GoodsType.COAL, truck.getCargoType());
+
+        DeliveryIncomeCalculator.DeliveryOutcome factoryDelivery = connector.onStopArrival(truck, factoryStop);
+        assertTrue(factoryDelivery.successful());
+        assertEquals(GoodsType.CONSUMER_GOODS, truck.getCargoType());
+
+        double moneyAfterFactory = player.getMoney();
+        DeliveryIncomeCalculator.DeliveryOutcome cityDelivery = connector.onStopArrival(truck, cityStop);
+
+        assertTrue(cityDelivery.successful());
+        assertTrue(player.getMoney() > moneyAfterFactory);
+        assertTrue(city.getDemandFor(GoodsType.CONSUMER_GOODS) < 50);
+        assertEquals(0, truck.getCurrentLoad());
     }
 }

@@ -677,7 +677,7 @@ public class MapGenerationService {
      * <ul>
      *   <li>Mine - Produces coal</li>
      *   <li>Farm - Produces food</li>
-     *   <li>Factory - Consumes coal and produces steel</li>
+     *   <li>Factory - Consumes coal and produces consumer goods</li>
      * </ul>
      * </p>
      */
@@ -694,7 +694,7 @@ public class MapGenerationService {
         Object[][] facilityConfigs = {
             {"Mine", 2, 2, GoodsType.COAL, null},
             {"Farm", 2, 2, GoodsType.FOOD, null},
-            {"Factory", 2, 2, GoodsType.STEEL, GoodsType.COAL}
+            {"Factory", 2, 2, GoodsType.CONSUMER_GOODS, GoodsType.COAL}
         };
         
         Map<String, Integer> facilityNameCounts = new HashMap<>();
