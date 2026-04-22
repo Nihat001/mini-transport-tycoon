@@ -365,9 +365,9 @@ class MapGenerationServiceTest {
         
         for (var city : map.getCities()) {
             // City should have valid dimensions
-            assertTrue(city.getWidth() >= 1, "City width should be at least 1");
+            assertTrue(city.getWidth() >= 3, "City width should be at least 3");
             assertTrue(city.getWidth() <= 3, "City width should be at most 3");
-            assertTrue(city.getHeight() >= 1, "City height should be at least 1");
+            assertTrue(city.getHeight() >= 3, "City height should be at least 3");
             assertTrue(city.getHeight() <= 3, "City height should be at most 3");
             
             // City should be within map bounds
@@ -376,7 +376,7 @@ class MapGenerationServiceTest {
             
             // City should occupy multiple tiles
             int footprint = city.getWidth() * city.getHeight();
-            assertTrue(footprint >= 1, "City should occupy at least 1 tile (1x1)");
+            assertTrue(footprint >= 9, "City should occupy at least 9 tiles (3x3)");
             assertTrue(footprint <= 9, "City should occupy at most 9 tiles (3x3)");
         }
     }

@@ -40,13 +40,13 @@ public class MapGenerationService {
     private static final float RIVER_ELONGATION_THRESHOLD = 1.0f; // Rivers are elongated (even slightly elongated water = river)
     
     // City generation constants
-    private static final int MIN_CITY_SIZE = 1;
+    private static final int MIN_CITY_SIZE = City.MIN_CITY_WIDTH;
     private static final int MAX_CITY_SIZE = 3;
     private static final int TARGET_CITY_COUNT = 30;
     private static final int SPACING_BUFFER = 1; // Minimum tiles between facilities/cities (1 prevents adjacent)
     
     // Facility generation constants
-    private static final int MIN_FACILITY_SIZE = 1;
+    private static final int MIN_FACILITY_SIZE = IndustrialFacility.MIN_FACILITY_WIDTH;
     private static final int MAX_FACILITY_SIZE = 3;
     private static final int TARGET_FACILITY_COUNT = 40; // More facilities per type
     private static final List<String> CITY_NAME_POOL = List.of(
@@ -551,15 +551,6 @@ public class MapGenerationService {
                 int maxHeight = Math.min(MAX_CITY_SIZE, mapHeight - startY);
                 int cityWidth = Math.max(MIN_CITY_SIZE, MIN_CITY_SIZE + random.nextInt(Math.max(1, maxWidth - MIN_CITY_SIZE + 1)));
                 int cityHeight = Math.max(MIN_CITY_SIZE, MIN_CITY_SIZE + random.nextInt(Math.max(1, maxHeight - MIN_CITY_SIZE + 1)));
-                
-                // Ensure cities are at least 2x1 or 1x2 (not 1x1)
-                if (cityWidth == 1 && cityHeight == 1) {
-                    if (maxWidth > 1) {
-                        cityWidth = 2;
-                    } else if (maxHeight > 1) {
-                        cityHeight = 2;
-                    }
-                }
                 
                 if (canPlaceCity(startX, startY, cityWidth, cityHeight)) {
                     City city = new City(startX, startY, cityWidth, cityHeight, cityNameForIndex(citiesPlaced));

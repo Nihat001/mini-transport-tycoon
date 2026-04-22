@@ -28,6 +28,23 @@ class CityTest {
     }
 
     @Test
+    void constructorShouldRejectCitiesSmallerThanThreeByThree() {
+        assertThrows(IllegalArgumentException.class, () -> new City(0, 0, 2, 3, "Too Narrow"));
+        assertThrows(IllegalArgumentException.class, () -> new City(0, 0, 3, 2, "Too Short"));
+        assertThrows(IllegalArgumentException.class, () -> new City(0, 0, 1, 1, "Too Small"));
+    }
+
+    @Test
+    void constructorShouldAcceptMinimumThreeByThreeCity() {
+        City city = new City(1, 2, 3, 3, "Minimum City");
+
+        assertEquals(3, city.getWidth());
+        assertEquals(3, city.getHeight());
+        assertTrue(city.contains(1, 2));
+        assertTrue(city.contains(3, 4));
+    }
+
+    @Test
     void shouldRejectInvalidDemandUpdates() {
         City city = new City(0, 0, 3, 3, "Delta");
 
