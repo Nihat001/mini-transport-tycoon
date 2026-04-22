@@ -97,6 +97,7 @@ public class IndustrialFacility {
         return switch (goodsType) {
             case COAL -> 2.0;
             case STEEL -> 1.2;
+            case CONSUMER_GOODS -> 1.4;
             case FOOD -> 1.6;
             case PASSENGERS -> 0.0;
         };
@@ -115,6 +116,7 @@ public class IndustrialFacility {
         return switch (goodsType) {
             case COAL -> 1.5;
             case STEEL -> 0.8;
+            case CONSUMER_GOODS -> 0.8;
             case FOOD -> 1.0;
             case PASSENGERS -> 0.0;
         };
@@ -276,10 +278,15 @@ public class IndustrialFacility {
      * @param deltaSeconds elapsed simulation time in seconds
      */
     public void applyConsumption(double deltaSeconds) {
+        consumeInputGoods(deltaSeconds);
+    }
+
+    private int consumeInputGoods(double deltaSeconds) {
         if (deltaSeconds <= 0.0 || consumedGoods.isEmpty()) {
-            return;
+            return 0;
         }
 
+        int totalConsumedThisTick = 0;
         for (GoodsType goodsType : consumedGoods) {
             double requested = consumptionRatePerSecond.get(goodsType) * deltaSeconds + consumptionCarry.get(goodsType);
             int wholeUnitsRequested = (int) Math.floor(requested);
@@ -297,7 +304,9 @@ public class IndustrialFacility {
 
             consumedGoodsInventory.put(goodsType, currentInventory - consumed);
             totalConsumedGoods.put(goodsType, totalConsumedGoods.get(goodsType) + consumed);
+            totalConsumedThisTick += consumed;
         }
+        return totalConsumedThisTick;
     }
 
     /**
@@ -311,8 +320,14 @@ public class IndustrialFacility {
         if (deltaSeconds <= 0.0) {
             return;
         }
-        applyConsumption(deltaSeconds);
-        applyProduction(deltaSeconds);
+        if (consumedGoods.isEmpty()) {
+            applyProduction(deltaSeconds);
+            return;
+        }
+        int consumed = consumeInputGoods(deltaSeconds);
+        if (consumed > 0) {
+            applyProduction(deltaSeconds);
+        }
     }
 
     /**

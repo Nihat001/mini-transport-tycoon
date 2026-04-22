@@ -1,6 +1,9 @@
 package com.transporttycoon.engine;
 
+import com.transporttycoon.model.facility.City;
+import com.transporttycoon.model.facility.IndustrialFacility;
 import com.transporttycoon.model.goods.GoodsType;
+import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
@@ -9,6 +12,7 @@ import com.transporttycoon.model.vehicle.VehicleType;
 import com.transporttycoon.service.DeliveryIncomeCalculator;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -18,9 +22,19 @@ public class DeliveryRewardConnector {
     private final Player player;
     private final DeliveryIncomeCalculator incomeCalculator;
     private final Runnable onMoneyChanged;
+    private final GameMap gameMap;
     private final Map<String, Stop> lastStopByVehicle = new ConcurrentHashMap<>();
 
     public DeliveryRewardConnector(Player player, DeliveryIncomeCalculator incomeCalculator, Runnable onMoneyChanged) {
+        this(player, incomeCalculator, onMoneyChanged, null);
+    }
+
+    public DeliveryRewardConnector(
+            Player player,
+            DeliveryIncomeCalculator incomeCalculator,
+            Runnable onMoneyChanged,
+            GameMap gameMap
+    ) {
         if (player == null) {
             throw new IllegalArgumentException("Player cannot be null");
         }
@@ -30,6 +44,7 @@ public class DeliveryRewardConnector {
         this.player = player;
         this.incomeCalculator = incomeCalculator;
         this.onMoneyChanged = onMoneyChanged;
+        this.gameMap = gameMap;
     }
 
     /**
@@ -42,12 +57,59 @@ public class DeliveryRewardConnector {
 
         Stop previousStop = lastStopByVehicle.put(vehicle.getId(), stop);
 
-        if (!isRewardableDestination(stop)) {
+        DeliveryIncomeCalculator.DeliveryOutcome deliveryOutcome = tryUnloadAtStop(vehicle, stop, previousStop);
+        if (deliveryOutcome.successful()) {
+            if (onMoneyChanged != null) {
+                onMoneyChanged.run();
+            }
+            tryLoadAtStop(vehicle, stop);
+            return deliveryOutcome;
+        }
+
+        tryLoadAtStop(vehicle, stop);
+        return DeliveryIncomeCalculator.DeliveryOutcome.none();
+    }
+
+    private DeliveryIncomeCalculator.DeliveryOutcome tryUnloadAtStop(Vehicle vehicle, Stop stop, Stop previousStop) {
+        int requestedUnloadAmount = vehicle.getCurrentLoad();
+        if (requestedUnloadAmount <= 0) {
             return DeliveryIncomeCalculator.DeliveryOutcome.none();
         }
 
-        int requestedUnloadAmount = vehicle.getCurrentLoad();
-        if (requestedUnloadAmount <= 0) {
+        GoodsType deliveredType = inferDeliveredType(vehicle);
+        double distanceTiles = previousStop != null ? previousStop.distanceTo(stop) : 0.0;
+
+        if (gameMap == null) {
+            return processLegacyStopDelivery(vehicle, stop, deliveredType, requestedUnloadAmount, distanceTiles);
+        }
+
+        Optional<IndustrialFacility> facility = findFacilityForStop(stop);
+        if (facility.isPresent() && facility.get().getConsumedGoods().contains(deliveredType)) {
+            DeliveryIncomeCalculator.DeliveryOutcome outcome = incomeCalculator.processFacilityDelivery(
+                    player, vehicle, facility.get(), deliveredType, requestedUnloadAmount, distanceTiles);
+            if (outcome.successful()) {
+                facility.get().applyFacilityTick(1.0);
+            }
+            return outcome;
+        }
+
+        Optional<City> city = findCityForStop(stop);
+        if (city.isPresent() && city.get().supportsDemandFor(deliveredType)) {
+            return incomeCalculator.processCityDelivery(
+                    player, vehicle, city.get(), deliveredType, requestedUnloadAmount, distanceTiles);
+        }
+
+        return DeliveryIncomeCalculator.DeliveryOutcome.none();
+    }
+
+    private DeliveryIncomeCalculator.DeliveryOutcome processLegacyStopDelivery(
+            Vehicle vehicle,
+            Stop stop,
+            GoodsType deliveredType,
+            int requestedUnloadAmount,
+            double distanceTiles
+    ) {
+        if (stop.getType() != StopType.DEMAND && stop.getType() != StopType.NEUTRAL) {
             return DeliveryIncomeCalculator.DeliveryOutcome.none();
         }
 
@@ -56,40 +118,89 @@ public class DeliveryRewardConnector {
             return DeliveryIncomeCalculator.DeliveryOutcome.none();
         }
 
-        GoodsType deliveredType = inferDeliveredType(vehicle);
-        double distanceTiles = previousStop != null ? previousStop.distanceTo(stop) : 0.0;
-        double income = calculateRewardForStopType(stop.getType(), deliveredType, unloadedAmount, distanceTiles);
-
+        double income = stop.getType() == StopType.DEMAND
+                ? incomeCalculator.calculateCityDeliveryIncome(deliveredType, unloadedAmount, distanceTiles)
+                : incomeCalculator.calculateFacilityDeliveryIncome(deliveredType, unloadedAmount, distanceTiles);
         if (income <= 0.0) {
             return DeliveryIncomeCalculator.DeliveryOutcome.none();
         }
 
         player.addMoney(income);
-        if (onMoneyChanged != null) {
-            onMoneyChanged.run();
-        }
-
         return new DeliveryIncomeCalculator.DeliveryOutcome(unloadedAmount, income);
     }
 
-    private boolean isRewardableDestination(Stop stop) {
-        StopType type = stop.getType();
-        return type == StopType.DEMAND || type == StopType.NEUTRAL;
+    private void tryLoadAtStop(Vehicle vehicle, Stop stop) {
+        if (vehicle.getCurrentLoad() > 0) {
+            return;
+        }
+
+        Optional<IndustrialFacility> facility = findFacilityForStop(stop);
+        if (facility.isPresent()) {
+            loadFromFacility(vehicle, facility.get());
+            return;
+        }
+
+        Optional<City> city = findCityForStop(stop);
+        if (city.isPresent() && vehicle.getType() == VehicleType.BUS) {
+            vehicle.loadCargo(GoodsType.PASSENGERS, vehicle.getCapacity());
+        }
+    }
+
+    private void loadFromFacility(Vehicle vehicle, IndustrialFacility facility) {
+        for (GoodsType goodsType : preferredLoadingOrder(facility)) {
+            int available = facility.getStoredAmount(goodsType);
+            if (available <= 0) {
+                continue;
+            }
+            int loaded = vehicle.loadCargo(goodsType, Math.min(vehicle.getCapacity(), available));
+            if (loaded > 0) {
+                facility.takeProducedGoods(goodsType, loaded);
+                return;
+            }
+        }
+    }
+
+    private Iterable<GoodsType> preferredLoadingOrder(IndustrialFacility facility) {
+        if (facility.getProducedGoods().contains(GoodsType.CONSUMER_GOODS)) {
+            return java.util.List.of(GoodsType.CONSUMER_GOODS);
+        }
+        return facility.getProducedGoods();
     }
 
     private GoodsType inferDeliveredType(Vehicle vehicle) {
+        GoodsType cargoType = vehicle.getCargoType();
+        if (cargoType != null) {
+            return cargoType;
+        }
         return vehicle.getType() == VehicleType.BUS ? GoodsType.PASSENGERS : GoodsType.FOOD;
     }
 
-    private double calculateRewardForStopType(
-            StopType stopType,
-            GoodsType deliveredType,
-            int deliveredAmount,
-            double distanceTiles
-    ) {
-        if (stopType == StopType.DEMAND) {
-            return incomeCalculator.calculateCityDeliveryIncome(deliveredType, deliveredAmount, distanceTiles);
+    private Optional<City> findCityForStop(Stop stop) {
+        if (gameMap == null || stop == null) {
+            return Optional.empty();
         }
-        return incomeCalculator.calculateFacilityDeliveryIncome(deliveredType, deliveredAmount, distanceTiles);
+        int stopX = (int) Math.floor(stop.getPositionX());
+        int stopY = (int) Math.floor(stop.getPositionY());
+        return gameMap.getCities().stream()
+                .filter(city -> isAtOrAdjacentTo(stopX, stopY, city.getStartX(), city.getStartY(), city.getWidth(), city.getHeight()))
+                .findFirst();
+    }
+
+    private Optional<IndustrialFacility> findFacilityForStop(Stop stop) {
+        if (gameMap == null || stop == null) {
+            return Optional.empty();
+        }
+        int stopX = (int) Math.floor(stop.getPositionX());
+        int stopY = (int) Math.floor(stop.getPositionY());
+        return gameMap.getFacilities().stream()
+                .filter(facility -> isAtOrAdjacentTo(stopX, stopY, facility.getStartX(), facility.getStartY(), facility.getWidth(), facility.getHeight()))
+                .findFirst();
+    }
+
+    private boolean isAtOrAdjacentTo(int x, int y, int startX, int startY, int width, int height) {
+        return x >= startX - 1
+                && x <= startX + width
+                && y >= startY - 1
+                && y <= startY + height;
     }
 }

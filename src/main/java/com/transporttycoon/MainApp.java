@@ -38,7 +38,6 @@ import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleStatus;
 import com.transporttycoon.model.vehicle.VehicleType;
-import com.transporttycoon.model.road.BridgeManager;
 import com.transporttycoon.service.ConstructionCostManager;
 import com.transporttycoon.service.DeliveryIncomeCalculator;
 import com.transporttycoon.service.MapGenerationService;
@@ -267,7 +266,8 @@ public class MainApp extends Application {
         DeliveryRewardConnector deliveryRewardConnector = new DeliveryRewardConnector(
             player,
             new DeliveryIncomeCalculator(),
-            refreshMoneyLabel);
+            refreshMoneyLabel,
+            gameMap);
 
         // Collect all vehicles from all garages for the movement updater
         VehicleMovementUpdater movementUpdater = new VehicleMovementUpdater(
@@ -771,6 +771,9 @@ public class MainApp extends Application {
             if (gameOver.get()) {
                 return;
             }
+            for (IndustrialFacility facility : gameMap.getFacilities()) {
+                facility.applyFacilityTick(scaledDeltaSeconds);
+            }
             movementUpdater.accept(scaledDeltaSeconds);
             demandUpdater.accept(scaledDeltaSeconds);
             mapView.syncVehiclesFromGarages();
@@ -949,6 +952,7 @@ public class MainApp extends Application {
                         vehicle.getPositionY(),
                         vehicle.getStatus(),
                         vehicle.getCurrentLoad(),
+                        vehicle.getCargoType(),
                         vehicle.getAssignedRoute() != null ? vehicle.getAssignedRoute().getId() : null,
                         vehicle.getVehicleStopIndex(),
                         vehicle.getDwellTimeRemaining(),
@@ -968,11 +972,13 @@ public class MainApp extends Application {
             Map<GoodsType, Integer> maxDemandProfile = new EnumMap<>(GoodsType.class);
             maxDemandProfile.put(GoodsType.PASSENGERS, city.getMaxDemandFor(GoodsType.PASSENGERS));
             maxDemandProfile.put(GoodsType.FOOD, city.getMaxDemandFor(GoodsType.FOOD));
+            maxDemandProfile.put(GoodsType.CONSUMER_GOODS, city.getMaxDemandFor(GoodsType.CONSUMER_GOODS));
             maxDemandProfile.put(GoodsType.STEEL, city.getMaxDemandFor(GoodsType.STEEL));
 
             Map<GoodsType, Double> demandIncreaseRates = new EnumMap<>(GoodsType.class);
             demandIncreaseRates.put(GoodsType.PASSENGERS, city.getDemandIncreaseRatePerSecond(GoodsType.PASSENGERS));
             demandIncreaseRates.put(GoodsType.FOOD, city.getDemandIncreaseRatePerSecond(GoodsType.FOOD));
+            demandIncreaseRates.put(GoodsType.CONSUMER_GOODS, city.getDemandIncreaseRatePerSecond(GoodsType.CONSUMER_GOODS));
             demandIncreaseRates.put(GoodsType.STEEL, city.getDemandIncreaseRatePerSecond(GoodsType.STEEL));
 
             cityStates.add(new CityState(
@@ -1171,7 +1177,11 @@ public class MainApp extends Application {
         vehicle.setStatus(vehicleState.status() != null ? vehicleState.status() : VehicleStatus.IDLE);
 
         int clampedLoad = Math.max(0, Math.min(vehicle.getCapacity(), vehicleState.currentLoad()));
-        vehicle.setCurrentLoad(clampedLoad);
+        if (vehicleState.cargoType() != null) {
+            vehicle.loadCargo(vehicleState.cargoType(), clampedLoad);
+        } else {
+            vehicle.setCurrentLoad(clampedLoad);
+        }
         return vehicle;
     }
 
@@ -1286,6 +1296,7 @@ public class MainApp extends Application {
             double positionY,
             VehicleStatus status,
             int currentLoad,
+            GoodsType cargoType,
             String assignedRouteId,
             int vehicleStopIndex,
             double dwellTimeRemaining,

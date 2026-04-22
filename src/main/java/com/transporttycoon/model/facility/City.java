@@ -18,7 +18,7 @@ import java.util.Set;
  */
 public class City {
     private static final Set<GoodsType> SUPPORTED_DEMAND_GOODS =
-            EnumSet.of(GoodsType.PASSENGERS, GoodsType.FOOD, GoodsType.STEEL);
+            EnumSet.of(GoodsType.PASSENGERS, GoodsType.FOOD, GoodsType.STEEL, GoodsType.CONSUMER_GOODS);
 
     private final int startX;
     private final int startY;
@@ -66,6 +66,7 @@ public class City {
         EnumMap<GoodsType, Integer> profile = new EnumMap<>(GoodsType.class);
         profile.put(GoodsType.PASSENGERS, 120);
         profile.put(GoodsType.FOOD, 60);
+        profile.put(GoodsType.CONSUMER_GOODS, 60);
         profile.put(GoodsType.STEEL, 25);
         return profile;
     }
@@ -74,6 +75,7 @@ public class City {
         EnumMap<GoodsType, Integer> profile = new EnumMap<>(GoodsType.class);
         profile.put(GoodsType.PASSENGERS, 220);
         profile.put(GoodsType.FOOD, 120);
+        profile.put(GoodsType.CONSUMER_GOODS, 120);
         profile.put(GoodsType.STEEL, 60);
         return profile;
     }
@@ -82,6 +84,7 @@ public class City {
         EnumMap<GoodsType, Double> rates = new EnumMap<>(GoodsType.class);
         rates.put(GoodsType.PASSENGERS, 1.5);
         rates.put(GoodsType.FOOD, 0.8);
+        rates.put(GoodsType.CONSUMER_GOODS, 0.8);
         rates.put(GoodsType.STEEL, 0.4);
         return rates;
     }

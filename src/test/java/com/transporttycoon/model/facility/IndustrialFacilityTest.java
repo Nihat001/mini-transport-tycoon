@@ -205,4 +205,31 @@ class IndustrialFacilityTest {
                 assertEquals(10, facility.getConsumedInventoryAmount(GoodsType.COAL));
                 assertEquals(0, facility.getTotalConsumedAmount(GoodsType.COAL));
         }
+
+        @Test
+        void factoryTickShouldNotProduceWithoutInput() {
+                IndustrialFacility facility = new IndustrialFacility(
+                                2, 2, 3, 3, "Factory",
+                                Set.of(GoodsType.CONSUMER_GOODS),
+                                Set.of(GoodsType.COAL));
+
+                facility.applyFacilityTick(5.0);
+
+                assertEquals(0, facility.getStoredAmount(GoodsType.CONSUMER_GOODS));
+                assertEquals(0, facility.getTotalConsumedAmount(GoodsType.COAL));
+        }
+
+        @Test
+        void factoryTickShouldTurnCoalIntoConsumerGoods() {
+                IndustrialFacility facility = new IndustrialFacility(
+                                2, 2, 3, 3, "Factory",
+                                Set.of(GoodsType.CONSUMER_GOODS),
+                                Set.of(GoodsType.COAL));
+                facility.supplyConsumedGoods(GoodsType.COAL, 10);
+
+                facility.applyFacilityTick(2.0);
+
+                assertTrue(facility.getStoredAmount(GoodsType.CONSUMER_GOODS) > 0);
+                assertTrue(facility.getTotalConsumedAmount(GoodsType.COAL) > 0);
+        }
 }
