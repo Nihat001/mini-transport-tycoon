@@ -77,7 +77,7 @@ class StopPlacementServiceTest {
         }
         
         // Add a test city
-        City testCity = new City(10, 10, 2, 2, "Test City");
+        City testCity = new City(10, 10, 3, 3, "Test City");
         map.addCity(testCity);
         
         // Add a test facility

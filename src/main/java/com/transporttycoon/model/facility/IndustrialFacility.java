@@ -12,6 +12,9 @@ import com.transporttycoon.model.goods.GoodsType;
  * Represents a multi-tile industrial facility that produces and/or consumes goods.
  */
 public class IndustrialFacility {
+    public static final int MIN_FACILITY_WIDTH = 2;
+    public static final int MIN_FACILITY_HEIGHT = 2;
+
     private static final int DEFAULT_MAX_STORED_UNITS_PER_GOOD = 500;
 
     private final int startX;
@@ -42,11 +45,13 @@ public class IndustrialFacility {
             Set<GoodsType> producedGoods,
             Set<GoodsType> consumedGoods
     ) {
-        if (width <= 0) {
-            throw new IllegalArgumentException("Width must be positive");
+        if (width < MIN_FACILITY_WIDTH) {
+            throw new IllegalArgumentException("Facility width must be at least "
+                    + MIN_FACILITY_WIDTH + " tiles");
         }
-        if (height <= 0) {
-            throw new IllegalArgumentException("Height must be positive");
+        if (height < MIN_FACILITY_HEIGHT) {
+            throw new IllegalArgumentException("Facility height must be at least "
+                    + MIN_FACILITY_HEIGHT + " tiles");
         }
         if (name == null || name.trim().isEmpty()) {
             throw new IllegalArgumentException("Facility name cannot be empty");

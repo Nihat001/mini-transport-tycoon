@@ -142,7 +142,7 @@ class GameMapTest {
         GameMap gameMap = new GameMap(10, 10);
         fillWithPlainTiles(gameMap);
         gameMap.addCity(new City(2, 2, 3, 3, "First"));
-        City overlapping = new City(4, 4, 2, 2, "Second");
+        City overlapping = new City(4, 4, 3, 3, "Second");
 
         assertFalse(gameMap.canPlaceCity(overlapping));
         assertThrows(IllegalArgumentException.class, () -> gameMap.addCity(overlapping));
@@ -155,7 +155,7 @@ class GameMapTest {
         IndustrialFacility facility = new IndustrialFacility(
                 3, 3, 2, 2, "Factory", EnumSet.of(GoodsType.COAL), Set.of());
         gameMap.addFacility(facility);
-        City city = new City(4, 4, 2, 2, "OverlapCity");
+        City city = new City(4, 4, 3, 3, "OverlapCity");
 
         assertFalse(gameMap.canPlaceCity(city));
     }
@@ -214,7 +214,7 @@ class GameMapTest {
     void cannotPlaceFacilityOverlappingCity() {
         GameMap gameMap = new GameMap(10, 10);
         fillWithPlainTiles(gameMap);
-        gameMap.addCity(new City(3, 3, 2, 2, "BlockCity"));
+        gameMap.addCity(new City(3, 3, 3, 3, "BlockCity"));
         IndustrialFacility facility = new IndustrialFacility(
                 4, 4, 2, 2, "OverlapFac", EnumSet.of(GoodsType.COAL), Set.of());
 
@@ -249,14 +249,14 @@ class GameMapTest {
     void adjacentCitiesAndFacilitiesCanCoexist() {
         GameMap gameMap = new GameMap(10, 10);
         fillWithPlainTiles(gameMap);
-        gameMap.addCity(new City(0, 0, 2, 2, "CityA"));
-        City adjacent = new City(2, 0, 2, 2, "CityB");
+        gameMap.addCity(new City(0, 0, 3, 3, "CityA"));
+        City adjacent = new City(3, 0, 3, 3, "CityB");
 
         assertTrue(gameMap.canPlaceCity(adjacent));
         gameMap.addCity(adjacent);
 
         IndustrialFacility facility = new IndustrialFacility(
-                4, 0, 2, 2, "FacC", EnumSet.of(GoodsType.COAL), Set.of());
+                6, 0, 2, 2, "FacC", EnumSet.of(GoodsType.COAL), Set.of());
         assertTrue(gameMap.canPlaceFacility(facility));
         gameMap.addFacility(facility);
     }
@@ -273,7 +273,7 @@ class GameMapTest {
 
     @Test
     void nonOverlappingCityAndFacility() {
-        City city = new City(0, 0, 2, 2, "C");
+        City city = new City(0, 0, 3, 3, "C");
         IndustrialFacility facility = new IndustrialFacility(
                 5, 5, 2, 2, "F", EnumSet.of(GoodsType.COAL), Set.of());
 
@@ -337,7 +337,7 @@ class GameMapTest {
     void cannotPlaceGarageOnCityTile() {
         GameMap gameMap = new GameMap(10, 10);
         fillWithPlainTiles(gameMap);
-        City city = new City(3, 3, 2, 2, "CityG");
+        City city = new City(3, 3, 3, 3, "CityG");
         gameMap.addCity(city);
 
         assertFalse(gameMap.canPlaceGarage(3, 3));
@@ -390,7 +390,7 @@ class GameMapTest {
     void cannotPlaceStopOnCityTile() {
         GameMap gameMap = new GameMap(10, 10);
         fillWithPlainTiles(gameMap);
-        City city = new City(4, 4, 2, 2, "CityS");
+        City city = new City(4, 4, 3, 3, "CityS");
         gameMap.addCity(city);
 
         assertFalse(gameMap.canPlaceStop(4, 4));
@@ -431,7 +431,7 @@ class GameMapTest {
         gameMap.addStop(stop);
         assertTrue(gameMap.isTileOccupied(1, 0));
 
-        City city = new City(3, 3, 2, 2, "OccCity");
+        City city = new City(3, 3, 3, 3, "OccCity");
         gameMap.addCity(city);
         assertTrue(gameMap.isTileOccupied(3, 3));
         assertTrue(gameMap.isTileOccupied(4, 4));

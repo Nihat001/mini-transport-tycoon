@@ -130,19 +130,19 @@ class DeliveryRewardConnectorTest {
 
     @Test
     void coalToFactoryThenConsumerGoodsToCityShouldGenerateIncome() {
-        GameMap map = new GameMap(8, 3);
+        GameMap map = new GameMap(12, 4);
         for (int y = 0; y < map.getHeight(); y++) {
             for (int x = 0; x < map.getWidth(); x++) {
                 map.setTile(x, y, new PlainTile(x, y));
             }
         }
 
-        IndustrialFacility mine = new IndustrialFacility(0, 0, 1, 1, "Mine",
+        IndustrialFacility mine = new IndustrialFacility(0, 0, 2, 2, "Mine",
                 Set.of(GoodsType.COAL), Set.of());
         mine.setStoredAmount(GoodsType.COAL, 50);
-        IndustrialFacility factory = new IndustrialFacility(3, 0, 1, 1, "Factory",
+        IndustrialFacility factory = new IndustrialFacility(4, 0, 2, 2, "Factory",
                 Set.of(GoodsType.CONSUMER_GOODS), Set.of(GoodsType.COAL));
-        City city = new City(6, 0, 1, 1, "City");
+        City city = new City(8, 0, 3, 3, "City");
         city.setDemandFor(GoodsType.CONSUMER_GOODS, 50);
 
         map.addFacility(mine);
@@ -155,8 +155,8 @@ class DeliveryRewardConnectorTest {
         Truck truck = new Truck("truck-flow", 0, 0);
 
         Stop mineStop = new Stop("mine", "Mine Stop", 1, 0, StopType.SUPPLY);
-        Stop factoryStop = new Stop("factory", "Factory Stop", 2, 0, StopType.SUPPLY);
-        Stop cityStop = new Stop("city", "City Stop", 5, 0, StopType.DEMAND);
+        Stop factoryStop = new Stop("factory", "Factory Stop", 3, 0, StopType.SUPPLY);
+        Stop cityStop = new Stop("city", "City Stop", 7, 0, StopType.DEMAND);
 
         connector.onStopArrival(truck, mineStop);
         assertEquals(GoodsType.COAL, truck.getCargoType());

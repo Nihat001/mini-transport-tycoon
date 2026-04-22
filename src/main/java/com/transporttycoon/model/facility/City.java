@@ -17,6 +17,9 @@ import java.util.Set;
  * @author Kanan
  */
 public class City {
+    public static final int MIN_CITY_WIDTH = 3;
+    public static final int MIN_CITY_HEIGHT = 3;
+
     private static final Set<GoodsType> SUPPORTED_DEMAND_GOODS =
             EnumSet.of(GoodsType.PASSENGERS, GoodsType.FOOD, GoodsType.STEEL, GoodsType.CONSUMER_GOODS);
 
@@ -38,14 +41,14 @@ public class City {
      * @param width the width of the city in tiles
      * @param height the height of the city in tiles
      * @param name the name of the city
-     * @throws IllegalArgumentException if dimensions are not positive or name is empty
+     * @throws IllegalArgumentException if dimensions are smaller than 3x3 or name is empty
      */
     public City(int startX, int startY, int width, int height, String name) {
-        if (width <= 0) {
-            throw new IllegalArgumentException("Width must be positive");
+        if (width < MIN_CITY_WIDTH) {
+            throw new IllegalArgumentException("City width must be at least " + MIN_CITY_WIDTH + " tiles");
         }
-        if (height <= 0) {
-            throw new IllegalArgumentException("Height must be positive");
+        if (height < MIN_CITY_HEIGHT) {
+            throw new IllegalArgumentException("City height must be at least " + MIN_CITY_HEIGHT + " tiles");
         }
         if (name == null || name.trim().isEmpty()) {
             throw new IllegalArgumentException("City name cannot be empty");

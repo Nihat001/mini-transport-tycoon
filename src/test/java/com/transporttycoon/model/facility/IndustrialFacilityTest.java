@@ -42,11 +42,30 @@ class IndustrialFacilityTest {
         assertThrows(IllegalArgumentException.class, () -> new IndustrialFacility(
                 0, 0, 2, 0, "A", Set.of(), Set.of()));
         assertThrows(IllegalArgumentException.class, () -> new IndustrialFacility(
+                0, 0, 1, 2, "A", Set.of(), Set.of()));
+        assertThrows(IllegalArgumentException.class, () -> new IndustrialFacility(
+                0, 0, 2, 1, "A", Set.of(), Set.of()));
+        assertThrows(IllegalArgumentException.class, () -> new IndustrialFacility(
+                0, 0, 1, 1, "A", Set.of(), Set.of()));
+        assertThrows(IllegalArgumentException.class, () -> new IndustrialFacility(
                 0, 0, 2, 2, " ", Set.of(), Set.of()));
         assertThrows(IllegalArgumentException.class, () -> new IndustrialFacility(
                 0, 0, 2, 2, "A", null, Set.of()));
         assertThrows(IllegalArgumentException.class, () -> new IndustrialFacility(
                 0, 0, 2, 2, "A", Set.of(GoodsType.PASSENGERS), Set.of()));
+    }
+
+    @Test
+    void shouldAcceptMinimumTwoByTwoFacility() {
+        IndustrialFacility facility = new IndustrialFacility(
+                1, 2, 2, 2, "Minimum Mine",
+                Set.of(GoodsType.COAL),
+                Set.of());
+
+        assertEquals(2, facility.getWidth());
+        assertEquals(2, facility.getHeight());
+        assertTrue(facility.contains(1, 2));
+        assertTrue(facility.contains(2, 3));
     }
 
     @Test
