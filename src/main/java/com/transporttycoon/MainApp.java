@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import com.transporttycoon.engine.BankruptcyUpdater;
@@ -90,9 +91,10 @@ public class MainApp extends Application {
      * Preset grid sizes for starting a new game.
      */
     private enum MapSizePreset {
-        SMALL("Small (20 x 15)", 20, 15),
-        MEDIUM("Medium (30 x 20)", 30, 20),
-        LARGE("Large (40 x 28)", 40, 28);
+        SMALL("Small (64 x 64)", 64, 64),
+        MEDIUM("Medium (128 x 128)", 128, 128),
+        BIG("Big (256 x 256)", 256, 256),
+        LARGE("Large (512 x 512)", 512, 512);
 
         private final String label;
         private final int width;
@@ -119,6 +121,8 @@ public class MainApp extends Application {
     }
 
     private BuildTool currentTool = BuildTool.SELECT;
+    private static final long SIMULATION_UI_REFRESH_INTERVAL_NANOS = 66_000_000L;
+
     private boolean simulationRunning = false;
     private ObjectInfoPanel infoPanel;
     private SimulationEngine activeSimulationEngine;
@@ -192,8 +196,15 @@ public class MainApp extends Application {
         Player player = new Player(initialState != null ? initialState.playerMoney() : 100000);
         ConstructionCostManager constructionCostManager = new ConstructionCostManager();
         Label moneyLabel = new Label("Money: $" + player.getMoney());
-        Runnable refreshMoneyLabel = () -> Platform.runLater(() ->
-            moneyLabel.setText("Money: $" + (long) Math.floor(player.getMoney())));
+        Runnable refreshMoneyLabel = () -> {
+            Runnable updateMoneyLabel = () ->
+                    moneyLabel.setText("Money: $" + (long) Math.floor(player.getMoney()));
+            if (Platform.isFxApplicationThread()) {
+                updateMoneyLabel.run();
+            } else {
+                Platform.runLater(updateMoneyLabel);
+            }
+        };
 
         GameMap gameMap = initialState != null
                 ? restoreGameMap(initialState)
@@ -278,7 +289,7 @@ public class MainApp extends Application {
             VehicleMovementUpdater.DEFAULT_DWELL_SECONDS,
             deliveryRewardConnector::onStopArrival);
         SimulationSpeedController speedController = new SimulationSpeedController();
-        EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, refreshMoneyLabel);
+        EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, () -> {});
         DemandUpdater demandUpdater = new DemandUpdater(gameMap::getCities);
 
         // Create menu bar
@@ -336,12 +347,17 @@ public class MainApp extends Application {
             if (infoPanel == null) {
                 return;
             }
-            Platform.runLater(() -> infoPanel.setEconomyValues(
+            Runnable updateEconomyPanel = () -> infoPanel.setEconomyValues(
                     player.getMoney(),
                     economyUpdater.getLastTickIncome(),
                     economyUpdater.getLastTickCosts(),
                     economyUpdater.getLastTickNetChange(),
-                    player.isBankrupt()));
+                    player.isBankrupt());
+            if (Platform.isFxApplicationThread()) {
+                updateEconomyPanel.run();
+            } else {
+                Platform.runLater(updateEconomyPanel);
+            }
         };
 
         Runnable triggerGameOver = () -> {
@@ -759,6 +775,37 @@ public class MainApp extends Application {
         mapView.widthProperty().addListener((obs, oldVal, newVal) -> refreshMinimapViewport.run());
         mapView.heightProperty().addListener((obs, oldVal, newVal) -> refreshMinimapViewport.run());
 
+        AtomicBoolean simulationUiRefreshQueued = new AtomicBoolean(false);
+        AtomicLong lastSimulationUiRefreshNanos = new AtomicLong(0L);
+        Runnable requestSimulationUiRefresh = () -> {
+            long now = System.nanoTime();
+            long lastRefresh = lastSimulationUiRefreshNanos.get();
+            if (now - lastRefresh < SIMULATION_UI_REFRESH_INTERVAL_NANOS) {
+                return;
+            }
+            if (!lastSimulationUiRefreshNanos.compareAndSet(lastRefresh, now)) {
+                return;
+            }
+            if (!simulationUiRefreshQueued.compareAndSet(false, true)) {
+                return;
+            }
+
+            Platform.runLater(() -> {
+                try {
+                    mapView.syncVehicleOverlaysFromGarages();
+                    refreshMoneyLabel.run();
+                    refreshEconomyPanel.run();
+                    MapView.ViewportTileBounds viewport = mapView.getViewportTileBounds();
+                    minimap.setVehiclesAndViewPort(gameMap.getGarages().stream()
+                            .flatMap(g -> g.getStoredVehicles().stream())
+                            .collect(Collectors.toList()),
+                            viewport.x(), viewport.y(), viewport.width(), viewport.height());
+                } finally {
+                    simulationUiRefreshQueued.set(false);
+                }
+            });
+        };
+
         SimulationEngine simulationEngine = new SimulationEngine();
         BankruptcyUpdater bankruptcyUpdater = new BankruptcyUpdater(player, triggerGameOver);
         simulationEngine.addUpdateListener(deltaSeconds -> {
@@ -776,13 +823,7 @@ public class MainApp extends Application {
             }
             movementUpdater.accept(scaledDeltaSeconds);
             demandUpdater.accept(scaledDeltaSeconds);
-            mapView.syncVehiclesFromGarages();
-            refreshEconomyPanel.run();
-            // Update minimap with current vehicle positions
-            minimap.setVehicles(gameMap.getGarages().stream()
-                    .flatMap(g -> g.getStoredVehicles().stream())
-                    .collect(Collectors.toList()));
-            minimap.refresh();
+            requestSimulationUiRefresh.run();
         });
         activeSimulationEngine = simulationEngine;
         simulationEngine.start();
