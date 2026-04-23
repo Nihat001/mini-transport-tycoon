@@ -1,6 +1,9 @@
 package com.transporttycoon.engine;
 
+import com.transporttycoon.model.facility.IndustrialFacility;
+import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
@@ -9,11 +12,13 @@ import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleStatus;
+import com.transporttycoon.service.DeliveryIncomeCalculator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -240,11 +245,9 @@ class VehicleMovementTest {
         // Tick: speed=1.5 tiles/sec, delta=1.0 s
         updater.accept(1.0);
 
-        // Vehicle hits stop 0 (distance 0), sets dwell, then uses remaining budget to
-        // move toward stop 1 — so it IS in LOADING (awaiting dwell expiry) but has moved.
+        // Vehicle hits stop 0 (distance 0) and waits for dwell before leaving.
         assertEquals(VehicleStatus.LOADING, truck.getStatus());
-        // Vehicle should have advanced from x=0.5 toward x=4.5
-        assertTrue(truck.getPositionX() > 0.5, "Vehicle X should have increased");
+        assertEquals(0.5, truck.getPositionX(), 1e-6);
         assertEquals(0.5, truck.getPositionY(), 1e-6);
     }
 
@@ -331,9 +334,56 @@ class VehicleMovementTest {
         VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap);
         updater.accept(1.0);
 
-        // Vehicle starts at (0.5, 0.5), travels 1.5 tiles along the road → x = 2.0
-        double expectedX = 0.5 + truck.getSpeed();
+        updater.accept(2.0);
+        // After dwell expires, the vehicle travels for the second tick's budget.
+        double expectedX = 0.5 + truck.getSpeed() * 2.0;
         assertEquals(expectedX, truck.getPositionX(), 0.01);
+    }
+
+    @Test
+    void truckDepartsSourceAfterPartialLoad() {
+        GameMap map = new GameMap(5, 3);
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                map.setTile(x, y, new PlainTile(x, y));
+            }
+        }
+        for (int x = 0; x < map.getWidth(); x++) {
+            map.buildRoad(x, 0);
+        }
+
+        IndustrialFacility mine = new IndustrialFacility(0, 1, 2, 2,
+                "Mine", Set.of(GoodsType.COAL), Set.of());
+        mine.setStoredAmount(GoodsType.COAL, 10);
+        map.addFacility(mine);
+
+        Truck truck = new Truck("partial-source", 0.5, 0.5);
+        Stop mineStop = new Stop("mine-stop", "Mine Stop", 0.0, 0.0, StopType.SUPPLY);
+        Stop nextStop = new Stop("next-stop", "Next Stop", 4.0, 0.0, StopType.DEMAND);
+        Route route = new Route("partial-route", "Partial Load Route", false);
+        route.addStop(mineStop);
+        route.addStop(nextStop);
+        truck.setAssignedRoute(route);
+
+        List<Vehicle> vehicleList = new ArrayList<>();
+        vehicleList.add(truck);
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(
+                new Player(1000.0), new DeliveryIncomeCalculator(), null, map);
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(
+                () -> vehicleList, map, 0.5, connector::onStopArrival);
+
+        updater.accept(0.1);
+        assertEquals(10, truck.getCurrentLoad());
+        assertEquals(GoodsType.COAL, truck.getCargoType());
+        assertEquals(1, truck.getVehicleStopIndex(), "Truck should target the next stop after loading");
+        assertEquals(VehicleStatus.LOADING, truck.getStatus());
+
+        double xAtSource = truck.getPositionX();
+        updater.accept(0.5);
+
+        assertEquals(VehicleStatus.MOVING, truck.getStatus());
+        assertTrue(truck.getPositionX() > xAtSource, "Truck should depart after loading available cargo");
+        assertEquals(0, mine.getStoredAmount(GoodsType.COAL));
     }
 
     // =========================================================================

@@ -193,7 +193,7 @@ public class MainApp extends Application {
         Label titleLabel = new Label("Mini Transport Tycoon");
         titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
 
-        Player player = new Player(initialState != null ? initialState.playerMoney() : 100000);
+        Player player = new Player(initialState != null ? initialState.playerMoney() : 10000);
         ConstructionCostManager constructionCostManager = new ConstructionCostManager();
         Label moneyLabel = new Label("Money: $" + player.getMoney());
         Runnable refreshMoneyLabel = () -> {

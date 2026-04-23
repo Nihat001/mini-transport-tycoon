@@ -204,8 +204,11 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             // Path fully consumed — vehicle has arrived at current target stop
             if (path == null || wpIndex >= path.size()) {
                 onReachedStop(vehicle, route);
-                // If no new path was set (route ended or unreachable), stop moving
-                if (!vehicle.hasActivePath()) {
+                // Stop processing for this tick while the vehicle dwells at the
+                // reached stop. The outbound path is computed when dwell ends.
+                if (vehicle.getDwellTimeRemaining() > 0.0
+                        || vehicle.getStatus() == VehicleStatus.LOADING
+                        || !vehicle.hasActivePath()) {
                     return;
                 }
                 // New path ready — continue the loop with remaining time
@@ -291,26 +294,41 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             onStopReached.accept(vehicle, reachedStop);
         }
 
-        // Dwell at the stop before moving to the next one
+        // Dwell at the stop before moving to the next one. Clear the consumed
+        // path so departure always computes a fresh path after loading/unloading.
         vehicle.setDwellTimeRemaining(dwellSeconds);
         vehicle.setStatus(VehicleStatus.LOADING);
+        vehicle.setCurrentPath(null);
+        vehicle.setPathWaypointIndex(0);
 
         if (route.isCircular()) {
             // Circular: always move forward, wrap around
             int nextIndex = (currentIndex + 1) % stops.size();
             vehicle.setVehicleStopIndex(nextIndex);
-            computeNextPath(vehicle, route);
+            departImmediatelyIfNoDwell(vehicle, route);
         } else {
             // Linear: advance until the final stop, then return to garage.
             if (currentIndex >= stops.size() - 1) {
                 // Reached the final stop — mark for garage return (will compute path after dwell)
                 vehicle.setReturningToGarage(true);
-                vehicle.setCurrentPath(null);  // Clear old path so garage path computes after dwell
-                vehicle.setPathWaypointIndex(0);  // Reset waypoint index
+                departImmediatelyIfNoDwell(vehicle, route);
                 return;
             }
             vehicle.setVehicleStopIndex(currentIndex + 1);
-            computeNextPath(vehicle, route);
+            departImmediatelyIfNoDwell(vehicle, route);
+        }
+    }
+
+    private void departImmediatelyIfNoDwell(Vehicle vehicle, Route route) {
+        if (dwellSeconds > 0.0) {
+            return;
+        }
+        vehicle.setStatus(VehicleStatus.MOVING);
+        boolean pathReady = vehicle.isReturningToGarage()
+                ? computePathToGarage(vehicle)
+                : computeNextPath(vehicle, route);
+        if (!pathReady) {
+            vehicle.setStatus(VehicleStatus.IDLE);
         }
     }
 
