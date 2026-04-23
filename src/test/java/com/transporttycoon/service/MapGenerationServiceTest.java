@@ -1,5 +1,6 @@
 package com.transporttycoon.service;
 
+import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.tile.TileType;
@@ -413,6 +414,22 @@ class MapGenerationServiceTest {
             }
         }
     }
+
+    @Test
+    void testCityCountScalesWithMapSize() {
+        assertCityCountInRange(64, 64, 3, 5);
+        assertCityCountInRange(128, 128, 5, 8);
+        assertCityCountInRange(256, 256, 8, 14);
+        assertCityCountInRange(512, 512, 14, 24);
+    }
+
+    @Test
+    void testCityCenterSpacingScalesWithMapSize() {
+        assertCityCenterSpacingAtLeast(64, 64, 12);
+        assertCityCenterSpacingAtLeast(128, 128, 18);
+        assertCityCenterSpacingAtLeast(256, 256, 28);
+        assertCityCenterSpacingAtLeast(512, 512, 40);
+    }
     
     @Test
     void testCityDeterministicPlacement() {
@@ -450,8 +467,9 @@ class MapGenerationServiceTest {
         MapGenerationService service = new MapGenerationService();
         GameMap map = service.generateMap(20, 20);
         
-        // Small maps should still have at least 3 cities
-        assertTrue(map.getCities().size() >= 3, "Small map should have at least 3 cities");
+        // Very small maps should still generate gracefully without forcing crowded city placement.
+        assertTrue(map.getCities().size() >= 1, "Small map should have at least one city");
+        assertTrue(map.getCities().size() <= 3, "Small map should not be crowded with cities");
     }
 
     @Test
@@ -673,6 +691,43 @@ class MapGenerationServiceTest {
             }
         }
         return count;
+    }
+
+    private void assertCityCountInRange(int width, int height, int minCities, int maxCities) {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(width, height);
+
+        assertTrue(map.getCities().size() >= minCities,
+                width + "x" + height + " map should have at least " + minCities + " cities");
+        assertTrue(map.getCities().size() <= maxCities,
+                width + "x" + height + " map should have at most " + maxCities + " cities");
+    }
+
+    private void assertCityCenterSpacingAtLeast(int width, int height, double minimumSpacing) {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(width, height);
+        double minimumSpacingSquared = minimumSpacing * minimumSpacing;
+
+        var cities = map.getCities();
+        for (int i = 0; i < cities.size(); i++) {
+            for (int j = i + 1; j < cities.size(); j++) {
+                double dx = cityCenterX(cities.get(i)) - cityCenterX(cities.get(j));
+                double dy = cityCenterY(cities.get(i)) - cityCenterY(cities.get(j));
+                double distanceSquared = (dx * dx) + (dy * dy);
+
+                assertTrue(distanceSquared >= minimumSpacingSquared,
+                        width + "x" + height + " city centers should be at least "
+                                + minimumSpacing + " tiles apart");
+            }
+        }
+    }
+
+    private double cityCenterX(City city) {
+        return city.getStartX() + ((city.getWidth() - 1) / 2.0);
+    }
+
+    private double cityCenterY(City city) {
+        return city.getStartY() + ((city.getHeight() - 1) / 2.0);
     }
 
     private boolean isAdjacentToFootprint(int x, int y, int startX, int startY, int width, int height) {

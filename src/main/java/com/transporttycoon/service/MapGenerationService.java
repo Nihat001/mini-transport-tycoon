@@ -42,7 +42,8 @@ public class MapGenerationService {
     // City generation constants
     private static final int MIN_CITY_SIZE = City.MIN_CITY_WIDTH;
     private static final int MAX_CITY_SIZE = 3;
-    private static final int TARGET_CITY_COUNT = 30;
+    private static final int MAX_CITY_PLACEMENT_ATTEMPTS = 600;
+    private static final int CITY_CANDIDATES_PER_PLACEMENT = 40;
     private static final int SPACING_BUFFER = 1; // Minimum tiles between facilities/cities (1 prevents adjacent)
     
     // Facility generation constants
@@ -537,34 +538,26 @@ public class MapGenerationService {
         }
         
         int citiesPlaced = 0;
-        int targetCities = Math.max(3, Math.min(TARGET_CITY_COUNT, (mapWidth * mapHeight) / 400));
+        int targetCities = calculateTargetCityCount();
+        int edgeMargin = calculateCityEdgeMargin();
+        int minSpacing = calculateMinimumCityCenterSpacing();
         
-        while (citiesPlaced < targetCities) {
-            // Attempt to place a city at a random location
-            int attempts = 0;
-            while (attempts < 10 && citiesPlaced < targetCities) {
-                int startX = random.nextInt(Math.max(1, mapWidth - MAX_CITY_SIZE + 1));
-                int startY = random.nextInt(Math.max(1, mapHeight - MAX_CITY_SIZE + 1));
-                
-                // Random city dimensions (constrained by map size)
-                int maxWidth = Math.min(MAX_CITY_SIZE, mapWidth - startX);
-                int maxHeight = Math.min(MAX_CITY_SIZE, mapHeight - startY);
-                int cityWidth = Math.max(MIN_CITY_SIZE, MIN_CITY_SIZE + random.nextInt(Math.max(1, maxWidth - MIN_CITY_SIZE + 1)));
-                int cityHeight = Math.max(MIN_CITY_SIZE, MIN_CITY_SIZE + random.nextInt(Math.max(1, maxHeight - MIN_CITY_SIZE + 1)));
-                
-                if (canPlaceCity(startX, startY, cityWidth, cityHeight)) {
-                    City city = new City(startX, startY, cityWidth, cityHeight, cityNameForIndex(citiesPlaced));
-                    generatedCities.add(city);
-                    markCityArea(startX, startY, cityWidth, cityHeight);
-                    citiesPlaced++;
-                    break;
-                }
-                attempts++;
-            }
-            
-            // If we couldn't place this city after 10 attempts, stop trying
-            if (attempts >= 10) {
-                break;
+        int placementRounds = 0;
+        int maxPlacementRounds = Math.max(
+                targetCities * 4,
+                MAX_CITY_PLACEMENT_ATTEMPTS / CITY_CANDIDATES_PER_PLACEMENT
+        );
+        while (placementRounds < maxPlacementRounds && citiesPlaced < targetCities) {
+            int cityWidth = MIN_CITY_SIZE;
+            int cityHeight = MIN_CITY_SIZE;
+            CityPlacementCandidate candidate = findCityPlacementCandidate(cityWidth, cityHeight, edgeMargin, minSpacing);
+            placementRounds++;
+
+            if (candidate != null) {
+                City city = new City(candidate.startX(), candidate.startY(), cityWidth, cityHeight, cityNameForIndex(citiesPlaced));
+                generatedCities.add(city);
+                markCityArea(candidate.startX(), candidate.startY(), cityWidth, cityHeight);
+                citiesPlaced++;
             }
         }
 
@@ -572,6 +565,131 @@ public class MapGenerationService {
         if (generatedCities.isEmpty()) {
             placeFallbackCity();
         }
+    }
+
+    private CityPlacementCandidate findCityPlacementCandidate(
+            int cityWidth,
+            int cityHeight,
+            int edgeMargin,
+            int minSpacing
+    ) {
+        int maxStartX = mapWidth - cityWidth - edgeMargin;
+        int maxStartY = mapHeight - cityHeight - edgeMargin;
+        int minStartX = Math.min(edgeMargin, Math.max(0, mapWidth - cityWidth));
+        int minStartY = Math.min(edgeMargin, Math.max(0, mapHeight - cityHeight));
+
+        if (maxStartX < minStartX || maxStartY < minStartY) {
+            minStartX = 0;
+            minStartY = 0;
+            maxStartX = mapWidth - cityWidth;
+            maxStartY = mapHeight - cityHeight;
+        }
+
+        CityPlacementCandidate bestCandidate = null;
+        double bestDistanceSquared = -1.0;
+        for (int candidate = 0; candidate < CITY_CANDIDATES_PER_PLACEMENT; candidate++) {
+            int startX = minStartX + random.nextInt(Math.max(1, maxStartX - minStartX + 1));
+            int startY = minStartY + random.nextInt(Math.max(1, maxStartY - minStartY + 1));
+
+            if (!canPlaceCity(startX, startY, cityWidth, cityHeight)
+                    || !isFarEnoughFromExistingCities(startX, startY, cityWidth, cityHeight, minSpacing)) {
+                continue;
+            }
+
+            double distanceSquared = nearestCityDistanceSquared(startX, startY, cityWidth, cityHeight);
+            if (bestCandidate == null || distanceSquared > bestDistanceSquared) {
+                bestCandidate = new CityPlacementCandidate(startX, startY);
+                bestDistanceSquared = distanceSquared;
+            }
+        }
+
+        return bestCandidate;
+    }
+
+    private double nearestCityDistanceSquared(int startX, int startY, int width, int height) {
+        if (generatedCities.isEmpty()) {
+            return Double.MAX_VALUE;
+        }
+
+        double centerX = startX + ((width - 1) / 2.0);
+        double centerY = startY + ((height - 1) / 2.0);
+        double nearestDistanceSquared = Double.MAX_VALUE;
+
+        for (City existing : generatedCities) {
+            double existingCenterX = existing.getStartX() + ((existing.getWidth() - 1) / 2.0);
+            double existingCenterY = existing.getStartY() + ((existing.getHeight() - 1) / 2.0);
+            double dx = existingCenterX - centerX;
+            double dy = existingCenterY - centerY;
+            nearestDistanceSquared = Math.min(nearestDistanceSquared, (dx * dx) + (dy * dy));
+        }
+
+        return nearestDistanceSquared;
+    }
+
+    private int calculateTargetCityCount() {
+        int area = mapWidth * mapHeight;
+        int smallerDimension = Math.min(mapWidth, mapHeight);
+
+        if (smallerDimension <= 80) {
+            return clamp(Math.round(area / 1024.0f), 3, 5);
+        }
+        if (smallerDimension <= 160) {
+            return clamp(Math.round(area / 2300.0f), 5, 8);
+        }
+        if (smallerDimension <= 320) {
+            return clamp(Math.round(area / 5500.0f), 8, 14);
+        }
+        return clamp(Math.round(area / 13100.0f), 14, 24);
+    }
+
+    private int calculateMinimumCityCenterSpacing() {
+        int smallerDimension = Math.min(mapWidth, mapHeight);
+        int scaledSpacing;
+        if (smallerDimension <= 80) {
+            scaledSpacing = 12;
+        } else if (smallerDimension <= 160) {
+            scaledSpacing = 18;
+        } else if (smallerDimension <= 320) {
+            scaledSpacing = 28;
+        } else {
+            scaledSpacing = 40;
+        }
+
+        return Math.min(scaledSpacing, Math.max(6, smallerDimension / 3));
+    }
+
+    private int calculateCityEdgeMargin() {
+        return Math.min(Math.max(3, calculateMinimumCityCenterSpacing() / 3), Math.max(1, Math.min(mapWidth, mapHeight) / 8));
+    }
+
+    private boolean isFarEnoughFromExistingCities(
+            int startX,
+            int startY,
+            int width,
+            int height,
+            int minimumCenterSpacing
+    ) {
+        double centerX = startX + ((width - 1) / 2.0);
+        double centerY = startY + ((height - 1) / 2.0);
+        double minimumDistanceSquared = minimumCenterSpacing * minimumCenterSpacing;
+
+        for (City existing : generatedCities) {
+            double existingCenterX = existing.getStartX() + ((existing.getWidth() - 1) / 2.0);
+            double existingCenterY = existing.getStartY() + ((existing.getHeight() - 1) / 2.0);
+            double dx = existingCenterX - centerX;
+            double dy = existingCenterY - centerY;
+            if ((dx * dx) + (dy * dy) < minimumDistanceSquared) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private record CityPlacementCandidate(int startX, int startY) {
     }
 
     private void placeFallbackCity() {
