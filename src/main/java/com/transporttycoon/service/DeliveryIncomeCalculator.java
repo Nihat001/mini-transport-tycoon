@@ -52,7 +52,7 @@ public class DeliveryIncomeCalculator {
         int accepted = city.deliverGoods(cargoType, unloaded);
         int rejected = unloaded - accepted;
         if (rejected > 0) {
-            vehicle.load(rejected);
+            vehicle.loadCargo(cargoType, rejected);
         }
 
         return creditIncome(player, cargoType, accepted, distanceTiles, CITY_DESTINATION_BONUS);
@@ -86,7 +86,7 @@ public class DeliveryIncomeCalculator {
         int accepted = facility.supplyConsumedGoods(cargoType, unloaded);
         int rejected = unloaded - accepted;
         if (rejected > 0) {
-            vehicle.load(rejected);
+            vehicle.loadCargo(cargoType, rejected);
         }
 
         return creditIncome(player, cargoType, accepted, distanceTiles, DEFAULT_DESTINATION_BONUS);
