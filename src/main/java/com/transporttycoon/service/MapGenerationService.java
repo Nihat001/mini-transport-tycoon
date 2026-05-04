@@ -146,9 +146,6 @@ public class MapGenerationService {
             map.addFacility(facility);
         }
 
-        // Place route-usable stops around generated locations.
-        stopPlacementService.placeStopsNearCitiesAndFacilities(map);
-        
         return map;
     }
 

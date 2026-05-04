@@ -2,7 +2,6 @@ package com.transporttycoon.service;
 
 import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.map.GameMap;
-import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.model.goods.GoodsType;
 import org.junit.jupiter.api.Test;
@@ -659,23 +658,9 @@ class MapGenerationServiceTest {
         MapGenerationService service = new MapGenerationService(new Random(42));
         GameMap map = service.generateMap(50, 50);
 
-        assertFalse(map.getStops().isEmpty(), "Generated map should include pre-placed stops");
-
-        for (Stop stop : map.getStops()) {
-            int x = (int) Math.floor(stop.getPositionX());
-            int y = (int) Math.floor(stop.getPositionY());
-
-            boolean adjacentToCity = map.getCities().stream()
-                    .anyMatch(city -> isAdjacentToFootprint(x, y,
-                            city.getStartX(), city.getStartY(), city.getWidth(), city.getHeight()));
-
-            boolean adjacentToFacility = map.getFacilities().stream()
-                    .anyMatch(facility -> isAdjacentToFootprint(x, y,
-                            facility.getStartX(), facility.getStartY(), facility.getWidth(), facility.getHeight()));
-
-            assertTrue(adjacentToCity || adjacentToFacility,
-                    "Generated stop should be adjacent to a city or facility");
-        }
+        // Pre-placed stops are no longer auto-generated; users place stops manually.
+        assertTrue(map.getStops().isEmpty(),
+                "Generated map should not include pre-placed stops — users place them manually");
     }
     
     /**
