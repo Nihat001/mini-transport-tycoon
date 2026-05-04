@@ -1,5 +1,6 @@
 package com.transporttycoon.ui;
 
+import com.transporttycoon.engine.PathFinder;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.facility.IndustrialFacility;
@@ -331,6 +332,14 @@ public class GaragePane extends VBox {
             if (v == null) { dialogMsg.setText("Please select a vehicle."); return; }
             if (selectedStops.size() < 2) { dialogMsg.setText("Add at least 2 stops to create a route."); return; }
 
+            String reachError = validateRouteReachability(
+                    selectedStops, garage.getX(), garage.getY());
+            if (reachError != null) {
+                dialogMsg.setStyle("-fx-text-fill: red;");
+                dialogMsg.setText(reachError);
+                return;
+            }
+
             String routeId = "R-" + System.currentTimeMillis();
             String routeName = routeNameField.getText().trim();
             if (routeName.isEmpty()) {
@@ -414,14 +423,23 @@ public class GaragePane extends VBox {
         route.addStop(stopForFacility(factory, StopType.SUPPLY));
         route.addStop(stopForCity(city));
 
+        List<Stop> smokeStops = route.getStops();
+        String smokeReachError = validateRouteReachability(
+                smokeStops, garage.getX(), garage.getY());
+        if (smokeReachError != null) {
+            messageLabel.setStyle("-fx-text-fill: red;");
+            messageLabel.setText(smokeReachError);
+            return;
+        }
+
         truck.setAssignedRoute(route);
         gameMap.addRoute(route);
         refreshVehicleList();
         if (onChanged != null) {
             onChanged.run();
         }
-        messageLabel.setText("Assigned smoke route to " + truck.getId()
-                + ". Connect the three stops with roads, then start simulation.");
+        messageLabel.setStyle("");
+        messageLabel.setText("Assigned smoke route to " + truck.getId() + ".");
     }
 
     private Stop stopForFacility(IndustrialFacility facility, StopType fallbackType) {
@@ -579,6 +597,14 @@ public class GaragePane extends VBox {
             if (v == null) { dialogMsg.setText("Please select a vehicle."); return; }
             if (selectedStops.size() < 2) { dialogMsg.setText("Add at least 2 stops."); return; }
 
+            String reachError = validateRouteReachability(
+                    selectedStops, garage.getX(), garage.getY());
+            if (reachError != null) {
+                dialogMsg.setStyle("-fx-text-fill: red;");
+                dialogMsg.setText(reachError);
+                return;
+            }
+
             String routeId = "R-" + System.currentTimeMillis();
             String routeName = routeNameField.getText().trim();
             if (routeName.isEmpty()) {
@@ -688,6 +714,43 @@ public class GaragePane extends VBox {
         if (stops.isEmpty()) return "Empty Route";
         if (stops.size() == 1) return stops.get(0).getName();
         return stops.get(0).getName() + " -> " + stops.get(stops.size() - 1).getName();
+    }
+
+    /**
+     * Checks that every consecutive stop pair (and the garage→first-stop segment)
+     * is connected by a road path.  Returns {@code null} when all segments are
+     * reachable, or an error message describing the first unreachable segment.
+     *
+     * @param stops      ordered list of route stops
+     * @param startX     tile X of the vehicle's current position (garage)
+     * @param startY     tile Y of the vehicle's current position (garage)
+     */
+    private String validateRouteReachability(List<Stop> stops, int startX, int startY) {
+        if (stops.isEmpty()) return null;
+
+        // Check garage → first stop
+        int toX = (int) stops.get(0).getPositionX();
+        int toY = (int) stops.get(0).getPositionY();
+        if ((startX != toX || startY != toY)
+                && PathFinder.findPath(startX, startY, toX, toY, gameMap).isEmpty()) {
+            return "No road path from garage to stop \"" + stops.get(0).getName() + "\". "
+                    + "Connect them with roads before assigning.";
+        }
+
+        // Check each consecutive stop pair
+        for (int i = 0; i + 1 < stops.size(); i++) {
+            int fromX = (int) stops.get(i).getPositionX();
+            int fromY = (int) stops.get(i).getPositionY();
+            int nextX  = (int) stops.get(i + 1).getPositionX();
+            int nextY  = (int) stops.get(i + 1).getPositionY();
+            if ((fromX != nextX || fromY != nextY)
+                    && PathFinder.findPath(fromX, fromY, nextX, nextY, gameMap).isEmpty()) {
+                return "No road path from stop \"" + stops.get(i).getName()
+                        + "\" to stop \"" + stops.get(i + 1).getName() + "\". "
+                        + "Connect them with roads before assigning.";
+            }
+        }
+        return null;
     }
 
     /**

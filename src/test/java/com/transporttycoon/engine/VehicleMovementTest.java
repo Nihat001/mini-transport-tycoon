@@ -910,4 +910,168 @@ class VehicleMovementTest {
         assertEquals(2, plainPath.size());
         assertEquals(2, forestPath.size());
     }
+
+    // =========================================================================
+    // M4 — restore-moving-vehicle-state-after-load
+    // =========================================================================
+
+    /**
+     * Simulates saving and restoring a vehicle that is mid-route (MOVING).
+     * After the restore the vehicle should continue toward its target stop and
+     * eventually reach it, proving that position, stopIndex, routeDirection,
+     * dwellTime and homeGarage are all preserved correctly.
+     */
+    @Test
+    void movingVehicleResumesAfterStateRestore() {
+        // 5-tile road from x=0 to x=4 in a single row
+        GameMap map = new GameMap(5, 1);
+        for (int x = 0; x < 5; x++) {
+            map.setTile(x, 0, new PlainTile(x, 0));
+            map.buildRoad(x, 0);
+        }
+
+        Route route = new Route("r1", "Linear", false);
+        route.addStop(new Stop("s0", "Start", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "End",   4.0, 0.0, StopType.NEUTRAL));
+
+        // "Original" vehicle: run it mid-way toward stop 1
+        Truck original = new Truck("t1", 0.5, 0.5);
+        original.setAssignedRoute(route);
+        original.setHomeGarage(0.5, 0.5);     // garage at tile 0
+        List<Vehicle> origList = new ArrayList<>();
+        origList.add(original);
+        VehicleMovementUpdater origUpdater = new VehicleMovementUpdater(() -> origList, map, 0.0);
+        // Advance a few ticks so the vehicle is partway through
+        for (int i = 0; i < 5; i++) {
+            origUpdater.accept(0.1);
+        }
+        assertTrue(original.getPositionX() > 0.5, "Vehicle should have moved from start");
+
+        // --- SAVE: capture all moving state ---
+        double savedX          = original.getPositionX();
+        double savedY          = original.getPositionY();
+        int    savedStopIndex  = original.getVehicleStopIndex();
+        double savedDwell      = original.getDwellTimeRemaining();
+        int    savedDirection  = original.getRouteDirection();
+        double savedHomeX      = original.getHomeGarageX();
+        double savedHomeY      = original.getHomeGarageY();
+        boolean savedReturning = original.isReturningToGarage();
+        VehicleStatus savedStatus = original.getStatus();
+
+        // --- RESTORE: create a fresh vehicle and apply saved state ---
+        Truck restored = new Truck("t1", savedX, savedY);
+        restored.setPosition(savedX, savedY);
+        restored.setHomeGarage(savedHomeX, savedHomeY);
+        restored.setStatus(savedStatus);
+        // setAssignedRoute resets direction/dwell/returningToGarage — apply them after
+        restored.setAssignedRoute(route);
+        restored.setVehicleStopIndex(savedStopIndex);
+        restored.setRouteDirection(savedDirection);
+        restored.setDwellTimeRemaining(savedDwell);
+        restored.setReturningToGarage(savedReturning);
+
+        // Verify restored state exactly matches saved state
+        assertEquals(savedX,         restored.getPositionX(),     1e-9, "positionX must match");
+        assertEquals(savedY,         restored.getPositionY(),     1e-9, "positionY must match");
+        assertEquals(savedStopIndex, restored.getVehicleStopIndex(),     "stopIndex must match");
+        assertEquals(savedDwell,     restored.getDwellTimeRemaining(), 1e-9, "dwell must match");
+        assertEquals(savedDirection, restored.getRouteDirection(),       "routeDirection must match");
+        assertEquals(savedHomeX,     restored.getHomeGarageX(),    1e-9, "homeGarageX must match");
+        assertEquals(savedHomeY,     restored.getHomeGarageY(),    1e-9, "homeGarageY must match");
+        assertEquals(savedReturning, restored.isReturningToGarage(),     "returningToGarage must match");
+
+        // Run the restored vehicle to the final stop and back to garage
+        List<Vehicle> restoredList = new ArrayList<>();
+        restoredList.add(restored);
+        VehicleMovementUpdater restoredUpdater =
+                new VehicleMovementUpdater(() -> restoredList, map, 0.0);
+        for (int i = 0; i < 500; i++) {
+            restoredUpdater.accept(0.1);
+        }
+
+        assertEquals(VehicleStatus.IDLE, restored.getStatus(),
+                "Restored vehicle should reach IDLE after completing the linear route");
+        assertEquals(0.5, restored.getPositionX(), 0.5,
+                "Restored vehicle should have returned near home garage X");
+    }
+
+    /**
+     * Simulates saving and restoring a vehicle that is already returning to its
+     * home garage (returningToGarage == true).  After restore the vehicle must
+     * continue back to the garage and end up IDLE.
+     */
+    @Test
+    void returningToGarageVehicleResumesAfterStateRestore() {
+        // 5-tile road
+        GameMap map = new GameMap(5, 1);
+        for (int x = 0; x < 5; x++) {
+            map.setTile(x, 0, new PlainTile(x, 0));
+            map.buildRoad(x, 0);
+        }
+
+        Route route = new Route("r1", "Linear", false);
+        route.addStop(new Stop("s0", "Home", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "Far",  4.0, 0.0, StopType.NEUTRAL));
+
+        // Drive the original vehicle to the last stop so returningToGarage is set
+        Truck original = new Truck("t1", 0.5, 0.5);
+        original.setAssignedRoute(route);
+        original.setHomeGarage(0.5, 0.5);
+        List<Vehicle> origList = new ArrayList<>();
+        origList.add(original);
+        VehicleMovementUpdater origUpdater = new VehicleMovementUpdater(() -> origList, map, 0.0);
+        boolean sawReturning = false;
+        for (int i = 0; i < 300; i++) {
+            origUpdater.accept(0.1);
+            if (original.isReturningToGarage()) {
+                sawReturning = true;
+                break;
+            }
+        }
+        assertTrue(sawReturning, "Prerequisite: vehicle must reach last stop and start returning");
+
+        // --- SAVE ---
+        double savedX          = original.getPositionX();
+        double savedY          = original.getPositionY();
+        int    savedStopIndex  = original.getVehicleStopIndex();
+        double savedDwell      = original.getDwellTimeRemaining();
+        int    savedDirection  = original.getRouteDirection();
+        double savedHomeX      = original.getHomeGarageX();
+        double savedHomeY      = original.getHomeGarageY();
+        boolean savedReturning = original.isReturningToGarage();  // must be true
+
+        assertTrue(savedReturning, "Saved state must have returningToGarage=true");
+
+        // --- RESTORE ---
+        Truck restored = new Truck("t1", savedX, savedY);
+        restored.setPosition(savedX, savedY);
+        restored.setHomeGarage(savedHomeX, savedHomeY);
+        restored.setStatus(original.getStatus());
+        restored.setAssignedRoute(route);
+        restored.setVehicleStopIndex(savedStopIndex);
+        restored.setRouteDirection(savedDirection);
+        restored.setDwellTimeRemaining(savedDwell);
+        restored.setReturningToGarage(savedReturning);  // must survive setAssignedRoute reset
+
+        assertTrue(restored.isReturningToGarage(),
+                "returningToGarage must be true on the restored vehicle");
+        assertEquals(savedHomeX, restored.getHomeGarageX(), 1e-9,
+                "homeGarageX must be restored correctly");
+        assertEquals(savedHomeY, restored.getHomeGarageY(), 1e-9,
+                "homeGarageY must be restored correctly");
+
+        // Run the restored vehicle — it should head back to garage and go IDLE
+        List<Vehicle> restoredList = new ArrayList<>();
+        restoredList.add(restored);
+        VehicleMovementUpdater restoredUpdater =
+                new VehicleMovementUpdater(() -> restoredList, map, 0.0);
+        for (int i = 0; i < 300; i++) {
+            restoredUpdater.accept(0.1);
+        }
+
+        assertEquals(VehicleStatus.IDLE, restored.getStatus(),
+                "Restored vehicle should arrive at garage and become IDLE");
+        assertEquals(0.5, restored.getPositionX(), 0.5,
+                "Restored vehicle should be at or near home garage X");
+    }
 }

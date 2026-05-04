@@ -288,6 +288,13 @@ public class MainApp extends Application {
             gameMap,
             VehicleMovementUpdater.DEFAULT_DWELL_SECONDS,
             deliveryRewardConnector::onStopArrival);
+        movementUpdater.setOnNoPathFound(msg ->
+                Platform.runLater(() -> showAlert(
+                        stage,
+                        Alert.AlertType.WARNING,
+                        "No Path Found",
+                        "Vehicle cannot reach its destination",
+                        msg)));
         SimulationSpeedController speedController = new SimulationSpeedController();
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, () -> {});
         DemandUpdater demandUpdater = new DemandUpdater(gameMap::getCities);
@@ -897,6 +904,13 @@ public class MainApp extends Application {
         alert.setTitle(title);
         alert.setHeaderText(header);
         alert.setContentText(content);
+        // Position the dialog near the top of the owner window
+        alert.setOnShown(e -> {
+            if (stage != null) {
+                alert.setX(stage.getX() + (stage.getWidth()  - alert.getWidth())  / 2);
+                alert.setY(stage.getY() + 40);
+            }
+        });
         alert.showAndWait();
     }
 
@@ -997,7 +1011,10 @@ public class MainApp extends Application {
                         vehicle.getAssignedRoute() != null ? vehicle.getAssignedRoute().getId() : null,
                         vehicle.getVehicleStopIndex(),
                         vehicle.getDwellTimeRemaining(),
-                        vehicle.getRouteDirection()));
+                        vehicle.getRouteDirection(),
+                        vehicle.getHomeGarageX(),
+                        vehicle.getHomeGarageY(),
+                        vehicle.isReturningToGarage()));
             }
 
             garageStates.add(new GarageState(
@@ -1123,6 +1140,7 @@ public class MainApp extends Application {
                     break;
                 }
                 Vehicle vehicle = createVehicleFromState(vehicleState);
+                vehicle.setHomeGarage(vehicleState.homeGarageX(), vehicleState.homeGarageY());
                 if (vehicleState.assignedRouteId() != null) {
                     Route assignedRoute = routeById.get(vehicleState.assignedRouteId());
                     if (assignedRoute != null) {
@@ -1131,6 +1149,7 @@ public class MainApp extends Application {
                         vehicle.setVehicleStopIndex(stopIndex);
                         vehicle.setRouteDirection(vehicleState.routeDirection());
                         vehicle.setDwellTimeRemaining(vehicleState.dwellTimeRemaining());
+                        vehicle.setReturningToGarage(vehicleState.returningToGarage());
                     }
                 }
                 garage.addVehicle(vehicle);
@@ -1215,6 +1234,7 @@ public class MainApp extends Application {
         }
 
         vehicle.setPosition(vehicleState.positionX(), vehicleState.positionY());
+        vehicle.setHomeGarage(vehicleState.homeGarageX(), vehicleState.homeGarageY());
         vehicle.setStatus(vehicleState.status() != null ? vehicleState.status() : VehicleStatus.IDLE);
 
         int clampedLoad = Math.max(0, Math.min(vehicle.getCapacity(), vehicleState.currentLoad()));
@@ -1341,7 +1361,10 @@ public class MainApp extends Application {
             String assignedRouteId,
             int vehicleStopIndex,
             double dwellTimeRemaining,
-            int routeDirection
+            int routeDirection,
+            double homeGarageX,
+            double homeGarageY,
+            boolean returningToGarage
         ) {
         }
 }
