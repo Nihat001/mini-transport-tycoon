@@ -6,8 +6,11 @@ import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleStatus;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
 
@@ -50,6 +53,12 @@ public class VehicleMovementUpdater implements DoubleConsumer {
     private final GameMap map;
     private final double dwellSeconds;
     private final BiConsumer<Vehicle, Stop> onStopReached;
+
+    /** Callback fired (once per vehicle) when no road path can be found to the target. */
+    private Consumer<String> onNoPathFound;
+
+    /** Tracks vehicle IDs for which a "no path" error has already been reported. */
+    private final Set<String> noPathReported = new HashSet<>();
 
     /**
      * Creates a movement updater with the default dwell time.
@@ -124,6 +133,18 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         }
     }
 
+    /**
+     * Sets a callback that is invoked (at most once per vehicle) when the
+     * path-finder cannot find a road connection to the vehicle's target stop
+     * or home garage.  The callback receives a human-readable error message.
+     * Pass {@code null} to remove the callback.
+     *
+     * @param callback the error message consumer, or {@code null}
+     */
+    public void setOnNoPathFound(Consumer<String> callback) {
+        this.onNoPathFound = callback;
+    }
+
     // -------------------------------------------------------------------------
     // Internal helpers
     // -------------------------------------------------------------------------
@@ -163,6 +184,8 @@ public class VehicleMovementUpdater implements DoubleConsumer {
                 pathReady = computePathToGarage(vehicle);
                 // If no path could be computed, vehicle has arrived (already at garage or unreachable)
                 if (!pathReady) {
+                    fireNoPathError(vehicle,
+                            "garage at (" + (int) vehicle.getHomeGarageX() + "," + (int) vehicle.getHomeGarageY() + ")");
                     vehicle.setStatus(VehicleStatus.IDLE);
                     return;
                 }
@@ -170,10 +193,13 @@ public class VehicleMovementUpdater implements DoubleConsumer {
                 // Compute path to next stop on the route
                 pathReady = computeNextPath(vehicle, route);
                 if (!pathReady) {
+                    fireNoPathError(vehicle, targetStopName(vehicle, route));
                     vehicle.setStatus(VehicleStatus.IDLE);
                     return;
                 }
             }
+            // Path found — clear any previous no-path error for this vehicle
+            noPathReported.remove(vehicle.getId());
             vehicle.setStatus(VehicleStatus.MOVING);
         }
 
@@ -324,12 +350,48 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             return;
         }
         vehicle.setStatus(VehicleStatus.MOVING);
-        boolean pathReady = vehicle.isReturningToGarage()
-                ? computePathToGarage(vehicle)
-                : computeNextPath(vehicle, route);
+        boolean pathReady;
+        if (vehicle.isReturningToGarage()) {
+            pathReady = computePathToGarage(vehicle);
+            if (!pathReady) {
+                fireNoPathError(vehicle,
+                        "garage at (" + (int) vehicle.getHomeGarageX() + "," + (int) vehicle.getHomeGarageY() + ")");
+            }
+        } else {
+            pathReady = computeNextPath(vehicle, route);
+            if (!pathReady) {
+                fireNoPathError(vehicle, targetStopName(vehicle, route));
+            }
+        }
         if (!pathReady) {
             vehicle.setStatus(VehicleStatus.IDLE);
+        } else {
+            noPathReported.remove(vehicle.getId());
         }
+    }
+
+    /**
+     * Fires the {@link #onNoPathFound} callback for the given vehicle exactly
+     * once (until the vehicle successfully obtains a path and the ID is cleared).
+     */
+    private void fireNoPathError(Vehicle vehicle, String target) {
+        if (onNoPathFound != null && noPathReported.add(vehicle.getId())) {
+            onNoPathFound.accept(
+                    "Vehicle " + vehicle.getId() + " cannot find a path to " + target
+                    + ". Check road connections.");
+        }
+    }
+
+    /**
+     * Returns a display name for the stop the vehicle is currently targeting.
+     */
+    private String targetStopName(Vehicle vehicle, Route route) {
+        int idx = vehicle.getVehicleStopIndex();
+        List<Stop> stops = route.getStops();
+        if (idx >= 0 && idx < stops.size()) {
+            return "stop \"" + stops.get(idx).getName() + "\"";
+        }
+        return "target stop";
     }
 
     /**
