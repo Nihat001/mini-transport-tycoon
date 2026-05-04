@@ -676,28 +676,6 @@ public class GaragePane extends VBox {
             ));
         }
 
-        // Legacy fallback for maps/saves that do not contain generated stops yet.
-        if (gameMap.getStops().isEmpty()) {
-            for (City city : gameMap.getCities()) {
-                stopCandidates.add(new StopCandidate(
-                    city.getName(),
-                    city.getStartX() + city.getWidth() / 2.0,
-                    city.getStartY() + city.getHeight() / 2.0,
-                    StopType.DEMAND, "City"
-                ));
-            }
-
-            for (IndustrialFacility facility : gameMap.getFacilities()) {
-                StopType type = facility.getProducedGoods().isEmpty() ? StopType.DEMAND : StopType.SUPPLY;
-                stopCandidates.add(new StopCandidate(
-                    facility.getName(),
-                    facility.getStartX() + facility.getWidth() / 2.0,
-                    facility.getStartY() + facility.getHeight() / 2.0,
-                    type, "Facility"
-                ));
-            }
-        }
-
         return stopCandidates;
     }
 
