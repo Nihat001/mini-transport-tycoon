@@ -469,10 +469,18 @@ public abstract class Vehicle {
     /**
      * Unload cargo/passengers from vehicle.
      *
-     * @param amount amount to unload
-     * @return actual amount unloaded
+     * Negative amounts are treated as a no-op (safe behavior).
+     * Zero amounts are safely handled (no change to load).
+     * Valid positive amounts reduce the load by the specified amount, capped
+     * at the current load (cannot unload more than what is loaded).
+     *
+     * @param amount amount to unload (negative values are treated as no-op)
+     * @return actual amount unloaded (0 if amount is negative or zero)
      */
     public int unload(int amount) {
+        if (amount <= 0) {
+            return 0;
+        }
         int toUnload = Math.min(currentLoad, amount);
         currentLoad -= toUnload;
         if (currentLoad == 0) {
