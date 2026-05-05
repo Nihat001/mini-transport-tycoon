@@ -42,6 +42,27 @@ public class IsometricProjection {
     }
 
     /**
+     * Converts screen coordinates back into continuous logical tile coordinates.
+     */
+    public ScreenPoint screenToTile(double screenX, double screenY, double originX, double originY) {
+        double a = (screenX - originX) / halfTileWidth;
+        double b = (screenY - originY) / halfTileHeight;
+
+        double tileX = (a + b) / 2.0;
+        double tileY = (b - a) / 2.0;
+        return new ScreenPoint(tileX, tileY);
+    }
+
+    /**
+     * Returns normalized distance from a point to a tile diamond center.
+     * Values <= 1 are inside the top diamond.
+     */
+    public double normalizedDiamondDistance(double screenX, double screenY, double tileCenterX, double tileCenterY) {
+        return (Math.abs(screenX - tileCenterX) / halfTileWidth)
+                + (Math.abs(screenY - tileCenterY) / halfTileHeight);
+    }
+
+    /**
      * Returns top-face diamond points for a tile centered at (centerX, centerY).
      */
     public double[] createDiamond(double centerX, double centerY) {

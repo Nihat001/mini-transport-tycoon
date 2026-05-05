@@ -10,6 +10,7 @@ import com.transporttycoon.model.vehicle.Vehicle;
 
 import java.util.Map;
 import java.util.Set;
+import javafx.scene.control.Button;
 import javafx.geometry.Insets;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
@@ -37,11 +38,14 @@ public class ObjectInfoPanel extends VBox {
     private Label errorLabel;
     private Label economyLabel;
     private ToggleButton economyDetailsToggle;
+    private Button routeEconomyDetailsButton;
+    private Runnable onRouteEconomyDetailsRequested;
 
     private double economyBalance;
-    private double economyIncome;
-    private double economyCosts;
-    private double economyNetChange;
+    private double routeRevenue;
+    private double routeRunningCosts;
+    private double routeNetProfit;
+    private int routeDeliveries;
     private boolean economyBankrupt;
     private boolean economyExpanded;
 
@@ -77,12 +81,32 @@ public class ObjectInfoPanel extends VBox {
             renderEconomyValues();
         });
 
+        routeEconomyDetailsButton = new Button("Route Economy Details");
+        routeEconomyDetailsButton.setMaxWidth(Double.MAX_VALUE);
+        routeEconomyDetailsButton.setStyle(UIStyles.STYLE_BUTTON_DEFAULT);
+        routeEconomyDetailsButton.setOnAction(e -> {
+            if (onRouteEconomyDetailsRequested != null) {
+                onRouteEconomyDetailsRequested.run();
+            }
+        });
+
         economyLabel = new Label();
         economyLabel.setWrapText(true);
         economyLabel.setStyle(UIStyles.STYLE_LABEL_SMALL + " -fx-text-fill: " + UIStyles.TEXT_SECONDARY + ";");
-        setEconomyValues(0.0, 0.0, 0.0, 0.0, false);
+        setRouteEconomyValues(0.0, 0.0, 0.0, 0.0, 0, false);
 
-        getChildren().addAll(titleLabel, statusLabel, errorLabel, economyDetailsToggle, economyLabel, detailsLabel);
+        getChildren().addAll(
+                titleLabel,
+                statusLabel,
+                errorLabel,
+                economyDetailsToggle,
+                economyLabel,
+                routeEconomyDetailsButton,
+                detailsLabel);
+    }
+
+    public void setOnRouteEconomyDetailsRequested(Runnable onRouteEconomyDetailsRequested) {
+        this.onRouteEconomyDetailsRequested = onRouteEconomyDetailsRequested;
     }
 
     /**
@@ -364,10 +388,32 @@ public class ObjectInfoPanel extends VBox {
      * @param bankrupt true when the player is bankrupt
      */
     public void setEconomyValues(double balance, double income, double costs, double netChange, boolean bankrupt) {
+        setRouteEconomyValues(balance, income, costs, netChange, 0, bankrupt);
+    }
+
+    /**
+     * Updates the route-based economy summary shown in the info panel.
+     *
+     * @param balance current player balance
+     * @param revenue total delivery revenue recorded for routes
+     * @param runningCosts total arrival running costs recorded for routes
+     * @param netProfit total route net profit
+     * @param deliveries number of successful route deliveries
+     * @param bankrupt true when the player is bankrupt
+     */
+    public void setRouteEconomyValues(
+            double balance,
+            double revenue,
+            double runningCosts,
+            double netProfit,
+            int deliveries,
+            boolean bankrupt
+    ) {
         economyBalance = balance;
-        economyIncome = income;
-        economyCosts = costs;
-        economyNetChange = netChange;
+        routeRevenue = Math.max(0.0, revenue);
+        routeRunningCosts = Math.max(0.0, runningCosts);
+        routeNetProfit = netProfit;
+        routeDeliveries = Math.max(0, deliveries);
         economyBankrupt = bankrupt;
 
         renderEconomyValues();
@@ -379,12 +425,14 @@ public class ObjectInfoPanel extends VBox {
         info.append("Balance: $").append((long) Math.floor(Math.max(0.0, economyBalance))).append("\n");
 
         if (economyExpanded) {
-            info.append("Operating Income: +$").append(String.format("%.1f", Math.max(0.0, economyIncome))).append("/tick\n");
-            info.append("Operating Costs: -$").append(String.format("%.1f", Math.max(0.0, economyCosts))).append("/tick\n");
-            info.append("Operating Net: ").append(formatSignedMoney(economyNetChange)).append("/tick\n");
+            info.append("Route Revenue: $").append(String.format("%.1f", routeRevenue)).append("\n");
+            info.append("Route Running Costs: $").append(String.format("%.1f", routeRunningCosts)).append("\n");
+            info.append("Route Net Profit: ").append(formatSignedMoney(routeNetProfit)).append("\n");
+            info.append("Deliveries: ").append(routeDeliveries).append("\n");
             info.append("State: ").append(economyBankrupt ? "BANKRUPT" : "Stable");
         } else {
-            info.append("Net: ").append(formatSignedMoney(economyNetChange)).append("/tick\n");
+            info.append("Route Net: ").append(formatSignedMoney(routeNetProfit)).append("\n");
+            info.append("Deliveries: ").append(routeDeliveries).append("\n");
             info.append("State: ").append(economyBankrupt ? "BANKRUPT" : "Stable");
         }
 

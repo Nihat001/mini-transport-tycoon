@@ -15,6 +15,7 @@ import com.transporttycoon.engine.BankruptcyUpdater;
 import com.transporttycoon.engine.DeliveryRewardConnector;
 import com.transporttycoon.engine.DemandUpdater;
 import com.transporttycoon.engine.EconomyUpdater;
+import com.transporttycoon.engine.RouteEconomyTracker;
 import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
 import com.transporttycoon.engine.VehicleMovementUpdater;
@@ -48,6 +49,7 @@ import com.transporttycoon.ui.MainMenuView;
 import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.Minimap;
 import com.transporttycoon.ui.ObjectInfoPanel;
+import com.transporttycoon.ui.RouteEconomyDialog;
 import com.transporttycoon.ui.SaveGameDialog;
 import com.transporttycoon.ui.UIStyles;
 
@@ -274,11 +276,13 @@ public class MainApp extends Application {
             infoPanel.setError("");
         });
 
+        RouteEconomyTracker routeEconomyTracker = new RouteEconomyTracker();
         DeliveryRewardConnector deliveryRewardConnector = new DeliveryRewardConnector(
             player,
             new DeliveryIncomeCalculator(),
             refreshMoneyLabel,
-            gameMap);
+            gameMap,
+            routeEconomyTracker);
 
         // Collect all vehicles from all garages for the movement updater
         VehicleMovementUpdater movementUpdater = new VehicleMovementUpdater(
@@ -355,12 +359,23 @@ public class MainApp extends Application {
             if (infoPanel == null) {
                 return;
             }
-            Runnable updateEconomyPanel = () -> infoPanel.setEconomyValues(
-                    player.getMoney(),
-                    economyUpdater.getLastTickIncome(),
-                    economyUpdater.getLastTickCosts(),
-                    economyUpdater.getLastTickNetChange(),
-                    player.isBankrupt());
+            Runnable updateEconomyPanel = () -> {
+                double routeRevenue = 0.0;
+                double routeRunningCost = 0.0;
+                int routeDeliveries = 0;
+                for (RouteEconomyTracker.RouteEconomySnapshot snapshot : routeEconomyTracker.getSnapshots()) {
+                    routeRevenue += snapshot.revenue();
+                    routeRunningCost += snapshot.runningCost();
+                    routeDeliveries += snapshot.deliveries();
+                }
+                infoPanel.setRouteEconomyValues(
+                        player.getMoney(),
+                        routeRevenue,
+                        routeRunningCost,
+                        routeRevenue - routeRunningCost,
+                        routeDeliveries,
+                        player.isBankrupt());
+            };
             if (Platform.isFxApplicationThread()) {
                 updateEconomyPanel.run();
             } else {
@@ -543,6 +558,8 @@ public class MainApp extends Application {
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
         infoPanel = new ObjectInfoPanel();
+        infoPanel.setOnRouteEconomyDetailsRequested(() ->
+                new RouteEconomyDialog(stage, routeEconomyTracker.getSnapshots()).show());
         refreshEconomyPanel.run();
 
         mapView.setOnTileClick((x, y) -> {

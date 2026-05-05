@@ -22,6 +22,26 @@ class IsometricProjectionTest {
     }
 
     @Test
+    void screenToTileShouldInvertProjectedCoordinates() {
+        IsometricProjection projection = new IsometricProjection(64.0, 32.0, 12.0);
+        IsometricProjection.ScreenPoint screenPoint = projection.tileToScreen(3, 2, 100, 50);
+
+        IsometricProjection.ScreenPoint tilePoint = projection.screenToTile(screenPoint.x(), screenPoint.y(), 100, 50);
+
+        assertEquals(3.0, tilePoint.x(), 1e-9);
+        assertEquals(2.0, tilePoint.y(), 1e-9);
+    }
+
+    @Test
+    void normalizedDiamondDistanceShouldIdentifyTileInteriorAndEdges() {
+        IsometricProjection projection = new IsometricProjection(64.0, 32.0, 12.0);
+
+        assertEquals(0.0, projection.normalizedDiamondDistance(100, 50, 100, 50), 1e-9);
+        assertEquals(1.0, projection.normalizedDiamondDistance(132, 50, 100, 50), 1e-9);
+        assertEquals(1.5, projection.normalizedDiamondDistance(148, 50, 100, 50), 1e-9);
+    }
+
+    @Test
     void createDiamondShouldMatchConfiguredTileDimensions() {
         IsometricProjection projection = new IsometricProjection(64.0, 32.0, 12.0);
 
