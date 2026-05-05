@@ -2,8 +2,6 @@ package com.transporttycoon.engine;
 
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.player.Player;
-import com.transporttycoon.model.vehicle.VehicleStatus;
-import com.transporttycoon.model.vehicle.Vehicle;
 
 import java.util.List;
 import java.util.function.DoubleConsumer;
@@ -13,19 +11,14 @@ import java.util.function.Supplier;
  * @author Nihat Masimli
  * Applies the basic economy update for the game.
  *
- * <p>The updater calculates maintenance costs from vehicles and garages, and
- * adds simple transport income for vehicles that have cargo and an assigned
- * route.</p>
+ * <p>The tick updater does not apply transport income or vehicle running costs.
+ * Transport income and distance-based running costs are handled by stop-arrival
+ * events.</p>
  */
 public class EconomyUpdater implements DoubleConsumer {
-    private static final double INCOME_RATE_PER_LOAD_UNIT = 0.01;
     private static final double DEFAULT_MAINTENANCE_PERIOD_SECONDS = 1.0;
 
     private final Supplier<List<Garage>> garageSupplier;
-    private final Player player;
-    private final Runnable onMoneyChanged;
-    private final double maintenancePeriodSeconds;
-    private double maintenanceElapsedSeconds;
     private EconomySnapshot lastSnapshot;
 
     /**
@@ -65,10 +58,6 @@ public class EconomyUpdater implements DoubleConsumer {
             throw new IllegalArgumentException("Maintenance period must be positive");
         }
         this.garageSupplier = garageSupplier;
-        this.player = player;
-        this.onMoneyChanged = onMoneyChanged;
-        this.maintenancePeriodSeconds = maintenancePeriodSeconds;
-        this.maintenanceElapsedSeconds = 0.0;
         this.lastSnapshot = EconomySnapshot.empty();
     }
 
@@ -88,87 +77,7 @@ public class EconomyUpdater implements DoubleConsumer {
             return;
         }
 
-        double totalIncome = 0.0;
-        double maintenanceCostPerPeriod = 0.0;
-
-        for (Garage garage : garages) {
-            for (Vehicle vehicle : garage.getStoredVehicles()) {
-                if (vehicle == null) {
-                    continue;
-                }
-
-                if (isMaintenanceActive(vehicle)) {
-                    maintenanceCostPerPeriod += Math.max(0.0, vehicle.getMaintenanceCost());
-                }
-
-                if (!isIncomeActive(vehicle)) {
-                    continue;
-                }
-                totalIncome += calculateVehicleIncome(vehicle, deltaSeconds);
-            }
-        }
-
-        double totalCosts = calculatePeriodicMaintenanceCost(maintenanceCostPerPeriod, deltaSeconds);
-
-        double netChange = totalIncome - totalCosts;
-        lastSnapshot = new EconomySnapshot(totalIncome, totalCosts, netChange);
-        boolean moneyChanged = netChange != 0.0;
-        applyNetChange(netChange);
-
-        if (moneyChanged && onMoneyChanged != null) {
-            onMoneyChanged.run();
-        }
-    }
-
-    private double calculateVehicleIncome(Vehicle vehicle, double deltaSeconds) {
-        if (vehicle.getAssignedRoute() == null || vehicle.getCurrentLoad() <= 0) {
-            return 0.0;
-        }
-        double baseIncomeRate = vehicle.getType().getPurchaseCost() * INCOME_RATE_PER_LOAD_UNIT;
-        return vehicle.getCurrentLoad() * baseIncomeRate * deltaSeconds;
-    }
-
-    private double calculatePeriodicMaintenanceCost(double maintenanceCostPerPeriod, double deltaSeconds) {
-        if (maintenanceCostPerPeriod <= 0.0) {
-            maintenanceElapsedSeconds = 0.0;
-            return 0.0;
-        }
-
-        maintenanceElapsedSeconds += deltaSeconds;
-        int completePeriods = (int) Math.floor(maintenanceElapsedSeconds / maintenancePeriodSeconds);
-        if (completePeriods <= 0) {
-            return 0.0;
-        }
-
-        maintenanceElapsedSeconds -= completePeriods * maintenancePeriodSeconds;
-        return maintenanceCostPerPeriod * completePeriods;
-    }
-
-    private void applyNetChange(double netChange) {
-        if (netChange > 0.0) {
-            player.addMoney(netChange);
-            return;
-        }
-
-        if (netChange < 0.0) {
-            double expense = -netChange;
-            double balance = player.getMoney();
-            if (balance <= 0.0) {
-                return;
-            }
-            player.spendMoney(Math.min(balance, expense));
-        }
-    }
-
-    private boolean isIncomeActive(Vehicle vehicle) {
-        if (vehicle.getStatus() == VehicleStatus.IDLE) {
-            return false;
-        }
-        return vehicle.getAssignedRoute() != null && vehicle.getCurrentLoad() > 0;
-    }
-
-    private boolean isMaintenanceActive(Vehicle vehicle) {
-        return vehicle.getStatus() != VehicleStatus.IDLE && vehicle.getAssignedRoute() != null;
+        lastSnapshot = EconomySnapshot.empty();
     }
 
     /**

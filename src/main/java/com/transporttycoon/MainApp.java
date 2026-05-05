@@ -287,7 +287,8 @@ public class MainApp extends Application {
                         .collect(Collectors.toList()),
             gameMap,
             VehicleMovementUpdater.DEFAULT_DWELL_SECONDS,
-            deliveryRewardConnector::onStopArrival);
+            (vehicle, stop, travelledDistanceTiles) ->
+                    deliveryRewardConnector.onStopArrival(vehicle, stop, travelledDistanceTiles));
         movementUpdater.setOnNoPathFound(msg ->
                 Platform.runLater(() -> showAlert(
                         stage,
@@ -829,6 +830,7 @@ public class MainApp extends Application {
                 facility.applyFacilityTick(scaledDeltaSeconds);
             }
             movementUpdater.accept(scaledDeltaSeconds);
+            bankruptcyUpdater.accept(scaledDeltaSeconds);
             demandUpdater.accept(scaledDeltaSeconds);
             requestSimulationUiRefresh.run();
         });

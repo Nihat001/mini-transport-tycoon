@@ -52,7 +52,7 @@ public class VehicleMovementUpdater implements DoubleConsumer {
     private final Supplier<List<Vehicle>> vehicleSupplier;
     private final GameMap map;
     private final double dwellSeconds;
-    private final BiConsumer<Vehicle, Stop> onStopReached;
+    private final StopArrivalHandler onStopReached;
 
     /** Callback fired (once per vehicle) when no road path can be found to the target. */
     private Consumer<String> onNoPathFound;
@@ -68,7 +68,7 @@ public class VehicleMovementUpdater implements DoubleConsumer {
      * @throws IllegalArgumentException if either argument is {@code null}
      */
     public VehicleMovementUpdater(Supplier<List<Vehicle>> vehicleSupplier, GameMap map) {
-        this(vehicleSupplier, map, DEFAULT_DWELL_SECONDS, null);
+        this(vehicleSupplier, map, DEFAULT_DWELL_SECONDS, (BiConsumer<Vehicle, Stop>) null);
     }
 
     /**
@@ -82,7 +82,7 @@ public class VehicleMovementUpdater implements DoubleConsumer {
      */
     public VehicleMovementUpdater(Supplier<List<Vehicle>> vehicleSupplier, GameMap map,
                                   double dwellSeconds) {
-        this(vehicleSupplier, map, dwellSeconds, null);
+        this(vehicleSupplier, map, dwellSeconds, (BiConsumer<Vehicle, Stop>) null);
     }
 
     /**
@@ -99,6 +99,25 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             double dwellSeconds,
             BiConsumer<Vehicle, Stop> onStopReached
     ) {
+        this(vehicleSupplier, map, dwellSeconds,
+                onStopReached == null ? null : (vehicle, stop, travelledDistance) -> onStopReached.accept(vehicle, stop));
+    }
+
+    /**
+     * Creates a movement updater with custom dwell time and stop-arrival callback
+     * that receives the completed route-leg distance in tiles.
+     *
+     * @param vehicleSupplier supplies the list of vehicles to update each tick
+     * @param map             the game map used for path-finding on the road network
+     * @param dwellSeconds    seconds a vehicle waits at each stop before departing
+     * @param onStopReached   callback invoked once when a vehicle reaches a stop
+     */
+    public VehicleMovementUpdater(
+            Supplier<List<Vehicle>> vehicleSupplier,
+            GameMap map,
+            double dwellSeconds,
+            StopArrivalHandler onStopReached
+    ) {
         if (vehicleSupplier == null) {
             throw new IllegalArgumentException("Vehicle supplier cannot be null");
         }
@@ -112,6 +131,11 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         this.map = map;
         this.dwellSeconds = dwellSeconds;
         this.onStopReached = onStopReached;
+    }
+
+    @FunctionalInterface
+    public interface StopArrivalHandler {
+        void accept(Vehicle vehicle, Stop stop, double travelledDistanceTiles);
     }
 
     /**
@@ -315,9 +339,10 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         List<Stop> stops = route.getStops();
         int currentIndex = vehicle.getVehicleStopIndex();
         Stop reachedStop = stops.get(currentIndex);
+        double travelledDistanceTiles = calculatePathDistance(vehicle.getCurrentPath());
 
         if (onStopReached != null) {
-            onStopReached.accept(vehicle, reachedStop);
+            onStopReached.accept(vehicle, reachedStop, travelledDistanceTiles);
         }
 
         // Dwell at the stop before moving to the next one. Clear the consumed
@@ -343,6 +368,13 @@ public class VehicleMovementUpdater implements DoubleConsumer {
             vehicle.setVehicleStopIndex(currentIndex + 1);
             departImmediatelyIfNoDwell(vehicle, route);
         }
+    }
+
+    private double calculatePathDistance(List<int[]> path) {
+        if (path == null || path.size() <= 1) {
+            return 0.0;
+        }
+        return path.size() - 1.0;
     }
 
     private void departImmediatelyIfNoDwell(Vehicle vehicle, Route route) {

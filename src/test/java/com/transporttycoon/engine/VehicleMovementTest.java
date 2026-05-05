@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -341,6 +342,33 @@ class VehicleMovementTest {
     }
 
     @Test
+    void stopArrivalCallbackReceivesTravelledPathDistance() {
+        Truck truck = new Truck("distance-callback", 0.5, 0.5);
+        Route route = new Route("distance-route", "Distance Route", false);
+        route.addStop(new Stop("s0", "Origin", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "Destination", 4.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        vehicles.add(truck);
+
+        AtomicReference<Double> destinationDistance = new AtomicReference<>();
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(
+                () -> vehicles,
+                linearRoadMap,
+                0.0,
+                (VehicleMovementUpdater.StopArrivalHandler) (vehicle, stop, travelledDistanceTiles) -> {
+                    if ("s1".equals(stop.getId())) {
+                        destinationDistance.set(travelledDistanceTiles);
+                    }
+                });
+
+        for (int i = 0; i < 100 && destinationDistance.get() == null; i++) {
+            updater.accept(0.1);
+        }
+
+        assertEquals(4.0, destinationDistance.get(), 1e-9);
+    }
+
+    @Test
     void truckDepartsSourceAfterPartialLoad() {
         GameMap map = new GameMap(5, 3);
         for (int y = 0; y < map.getHeight(); y++) {
@@ -370,7 +398,10 @@ class VehicleMovementTest {
         DeliveryRewardConnector connector = new DeliveryRewardConnector(
                 new Player(1000.0), new DeliveryIncomeCalculator(), null, map);
         VehicleMovementUpdater updater = new VehicleMovementUpdater(
-                () -> vehicleList, map, 0.5, connector::onStopArrival);
+                () -> vehicleList,
+                map,
+                0.5,
+                (VehicleMovementUpdater.StopArrivalHandler) connector::onStopArrival);
 
         updater.accept(0.1);
         assertEquals(10, truck.getCurrentLoad());

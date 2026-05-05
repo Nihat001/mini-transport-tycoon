@@ -1,12 +1,14 @@
 package com.transporttycoon.engine;
 
 import com.transporttycoon.model.Garage;
+import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
 import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.VehicleStatus;
+import com.transporttycoon.service.DeliveryIncomeCalculator;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -31,7 +33,7 @@ class EconomyUpdaterTest {
     }
 
     @Test
-    void acceptShouldApplyIncomeAndCosts() {
+    void carryingCargoShouldNotGenerateTickIncome() {
         Player player = new Player(1000);
         Garage garage = new Garage("Central", 0, 0, 2);
         Truck truck = new Truck("truck-1", 0, 0);
@@ -45,13 +47,13 @@ class EconomyUpdaterTest {
 
         garage.addVehicle(truck);
 
-        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null);
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 60.0);
         updater.accept(1.0);
 
-        assertEquals(1050.0, player.getMoney(), 1e-9);
-        assertEquals(150.0, updater.getLastTickIncome(), 1e-9);
-        assertEquals(100.0, updater.getLastTickCosts(), 1e-9);
-        assertEquals(50.0, updater.getLastTickNetChange(), 1e-9);
+        assertEquals(1000.0, player.getMoney(), 1e-9);
+        assertEquals(0.0, updater.getLastTickIncome(), 1e-9);
+        assertEquals(0.0, updater.getLastTickCosts(), 1e-9);
+        assertEquals(0.0, updater.getLastTickNetChange(), 1e-9);
     }
 
     @Test
@@ -111,7 +113,7 @@ class EconomyUpdaterTest {
     }
 
     @Test
-    void maintenanceShouldBeChargedAfterOneFullPeriod() {
+    void movingVehicleShouldNotPayMaintenanceBeforeArrival() {
         Player player = new Player(1000);
         Garage garage = new Garage("Central", 0, 0, 1);
         Truck truck = createMaintenanceActiveTruck("truck-maint-1");
@@ -120,11 +122,38 @@ class EconomyUpdaterTest {
         EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 2.0);
         updater.accept(2.0);
 
-        assertEquals(900.0, player.getMoney(), 1e-9);
+        assertEquals(1000.0, player.getMoney(), 1e-9);
+        assertEquals(0.0, updater.getLastTickCosts(), 1e-9);
     }
 
     @Test
-    void maintenanceShouldNotBeChargedBeforeFullPeriodIsReached() {
+    void deliveryAndEconomyUpdaterShouldNotDoublePay() {
+        Player player = new Player(1000.0);
+        Garage garage = new Garage("Central", 0, 0, 1);
+        Truck truck = new Truck("truck-delivery", 0, 0);
+        truck.load(10);
+        truck.setAssignedRoute(createActiveRoute());
+        truck.setStatus(VehicleStatus.MOVING);
+        garage.addVehicle(truck);
+
+        DeliveryIncomeCalculator calculator = new DeliveryIncomeCalculator();
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(player, calculator, null);
+        Stop demandStop = new Stop("demand", "Demand", 5, 0, StopType.DEMAND);
+
+        DeliveryIncomeCalculator.DeliveryOutcome outcome = connector.onStopArrival(truck, demandStop);
+        double expectedIncome = calculator.calculateCityDeliveryIncome(GoodsType.FOOD, 10, 0.0);
+        assertEquals(expectedIncome, outcome.income(), 1e-9);
+        assertEquals(1000.0 + expectedIncome, player.getMoney(), 1e-9);
+
+        EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 60.0);
+        updater.accept(1.0);
+
+        assertEquals(1000.0 + expectedIncome, player.getMoney(), 1e-9);
+        assertEquals(0.0, updater.getLastTickIncome(), 1e-9);
+    }
+
+    @Test
+    void activeVehicleShouldNotPayMaintenanceOnPartialTick() {
         Player player = new Player(1000);
         Garage garage = new Garage("Central", 0, 0, 1);
         Truck truck = createMaintenanceActiveTruck("truck-maint-2");
@@ -137,7 +166,7 @@ class EconomyUpdaterTest {
     }
 
     @Test
-    void maintenanceShouldAccumulateAcrossMultipleVehicles() {
+    void multipleMovingVehiclesShouldNotPayTickMaintenance() {
         Player player = new Player(1000);
         Garage garage = new Garage("Central", 0, 0, 2);
         garage.addVehicle(createMaintenanceActiveTruck("truck-maint-a"));
@@ -146,7 +175,7 @@ class EconomyUpdaterTest {
         EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 1.0);
         updater.accept(1.0);
 
-        assertEquals(800.0, player.getMoney(), 1e-9);
+        assertEquals(1000.0, player.getMoney(), 1e-9);
     }
 
     @Test
@@ -162,7 +191,7 @@ class EconomyUpdaterTest {
     }
 
     @Test
-    void moneyDecreaseShouldMatchExpectedMaintenanceAcrossMultiplePeriods() {
+    void longEconomyTickShouldNotDeductArrivalMaintenance() {
         Player player = new Player(1000);
         Garage garage = new Garage("Central", 0, 0, 1);
         garage.addVehicle(createMaintenanceActiveTruck("truck-maint-4"));
@@ -170,11 +199,11 @@ class EconomyUpdaterTest {
         EconomyUpdater updater = new EconomyUpdater(() -> List.of(garage), player, null, 3.0);
         updater.accept(7.0);
 
-        assertEquals(800.0, player.getMoney(), 1e-9);
+        assertEquals(1000.0, player.getMoney(), 1e-9);
     }
 
     @Test
-    void vehicleShouldNotBeChargedTwiceWithinSamePeriod() {
+    void repeatedEconomyTicksShouldNotDeductMaintenance() {
         Player player = new Player(1000);
         Garage garage = new Garage("Central", 0, 0, 1);
         garage.addVehicle(createMaintenanceActiveTruck("truck-maint-5"));
@@ -183,6 +212,6 @@ class EconomyUpdaterTest {
         updater.accept(2.0);
         updater.accept(0.5);
 
-        assertEquals(900.0, player.getMoney(), 1e-9);
+        assertEquals(1000.0, player.getMoney(), 1e-9);
     }
 }

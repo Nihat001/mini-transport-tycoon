@@ -1,6 +1,7 @@
 package com.transporttycoon;
 
 import com.transporttycoon.model.player.Player;
+import com.transporttycoon.model.vehicle.VehicleType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,6 +24,14 @@ public class PlayerTest {
         player.spendMoney(30);
 
         assertEquals(70, player.getMoney());
+    }
+
+    @Test
+    void vehiclePurchaseCostShouldBeDeductedFromBalance() {
+        Player player = new Player(1000);
+        player.spendMoney(VehicleType.TRUCK.getPurchaseCost());
+
+        assertEquals(500, player.getMoney());
     }
 
     @Test
