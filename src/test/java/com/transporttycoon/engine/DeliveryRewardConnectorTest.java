@@ -73,6 +73,137 @@ class DeliveryRewardConnectorTest {
     }
 
     @Test
+    void loadingCargoShouldNotGenerateIncome() {
+        GameMap map = new GameMap(5, 5);
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                map.setTile(x, y, new PlainTile(x, y));
+            }
+        }
+        IndustrialFacility farm = new IndustrialFacility(0, 0, 2, 2, "Farm",
+                Set.of(GoodsType.FOOD), Set.of());
+        farm.setStoredAmount(GoodsType.FOOD, 50);
+        map.addFacility(farm);
+
+        Player player = new Player(500.0);
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(
+                player, new DeliveryIncomeCalculator(), null, map);
+        Truck truck = new Truck("truck-loading", 0, 0);
+        Stop farmStop = new Stop("farm", "Farm Stop", 1, 0, StopType.SUPPLY);
+
+        DeliveryIncomeCalculator.DeliveryOutcome outcome = connector.onStopArrival(truck, farmStop);
+
+        assertFalse(outcome.successful());
+        assertEquals(0.0, outcome.income(), 1e-9);
+        assertEquals(500.0, player.getMoney(), 1e-9);
+        assertEquals(GoodsType.FOOD, truck.getCargoType());
+        assertEquals(50, truck.getCurrentLoad());
+    }
+
+    @Test
+    void vehicleShouldPayMaintenanceOnceWhenArrivingAtStop() {
+        Player player = new Player(1000.0);
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(player, new DeliveryIncomeCalculator(), null);
+        Truck truck = new Truck("truck-maint-arrival", 0, 0);
+
+        Stop origin = new Stop("origin", "Origin", 0, 0, StopType.NEUTRAL);
+        Stop destination = new Stop("destination", "Destination", 4, 0, StopType.NEUTRAL);
+
+        connector.onStopArrival(truck, origin, 0.0);
+        connector.onStopArrival(truck, destination, 4.0);
+
+        assertEquals(996.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void maintenanceShouldBeBasedOnTravelledDistance() {
+        Player player = new Player(1000.0);
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(player, new DeliveryIncomeCalculator(), null);
+        Truck shortTruck = new Truck("truck-short", 0, 0);
+        Truck longTruck = new Truck("truck-long", 0, 0);
+        Stop origin = new Stop("origin", "Origin", 0, 0, StopType.NEUTRAL);
+        Stop destination = new Stop("destination", "Destination", 6, 0, StopType.NEUTRAL);
+
+        connector.onStopArrival(shortTruck, origin, 0.0);
+        connector.onStopArrival(shortTruck, destination, 2.0);
+        double afterShortLeg = player.getMoney();
+
+        connector.onStopArrival(longTruck, origin, 0.0);
+        connector.onStopArrival(longTruck, destination, 5.0);
+
+        assertEquals(998.0, afterShortLeg, 1e-9);
+        assertEquals(993.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void emptyArrivalShouldStillDeductMaintenance() {
+        Player player = new Player(1000.0);
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(player, new DeliveryIncomeCalculator(), null);
+        Truck truck = new Truck("truck-empty", 0, 0);
+        Stop origin = new Stop("origin", "Origin", 0, 0, StopType.NEUTRAL);
+        Stop destination = new Stop("destination", "Destination", 3, 0, StopType.DEMAND);
+
+        connector.onStopArrival(truck, origin, 0.0);
+        DeliveryIncomeCalculator.DeliveryOutcome outcome = connector.onStopArrival(truck, destination, 3.0);
+
+        assertFalse(outcome.successful());
+        assertEquals(997.0, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void invalidDeliveryArrivalShouldStillDeductMaintenance() {
+        Player player = new Player(1000.0);
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(player, new DeliveryIncomeCalculator(), null);
+        Truck truck = new Truck("truck-invalid", 0, 0);
+        truck.load(10);
+        Stop origin = new Stop("origin", "Origin", 0, 0, StopType.SUPPLY);
+        Stop invalidStop = new Stop("invalid", "Invalid", 4, 0, StopType.SUPPLY);
+
+        connector.onStopArrival(truck, origin, 0.0);
+        DeliveryIncomeCalculator.DeliveryOutcome outcome = connector.onStopArrival(truck, invalidStop, 4.0);
+
+        assertFalse(outcome.successful());
+        assertEquals(996.0, player.getMoney(), 1e-9);
+        assertEquals(10, truck.getCurrentLoad());
+    }
+
+    @Test
+    void successfulDeliveryShouldPayIncomeAndDeductArrivalMaintenance() {
+        Player player = new Player(1000.0);
+        DeliveryIncomeCalculator calculator = new DeliveryIncomeCalculator();
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(player, calculator, null);
+        Truck truck = new Truck("truck-net-delivery", 0, 0);
+        truck.load(10);
+        Stop origin = new Stop("origin", "Origin", 0, 0, StopType.SUPPLY);
+        Stop destination = new Stop("destination", "Destination", 5, 0, StopType.DEMAND);
+
+        connector.onStopArrival(truck, origin, 0.0);
+        DeliveryIncomeCalculator.DeliveryOutcome outcome = connector.onStopArrival(truck, destination, 5.0);
+
+        double expectedIncome = calculator.calculateCityDeliveryIncome(GoodsType.FOOD, 10, 5.0);
+        double expectedMaintenance = Math.ceil(truck.getType().getRunningCostPerTile() * 5.0);
+        assertEquals(expectedIncome, outcome.income(), 1e-9);
+        assertEquals(1000.0 + expectedIncome - expectedMaintenance, player.getMoney(), 1e-9);
+    }
+
+    @Test
+    void sameStopShouldNotChargeMaintenanceRepeatedlyWithoutMovement() {
+        Player player = new Player(1000.0);
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(player, new DeliveryIncomeCalculator(), null);
+        Truck truck = new Truck("truck-same-stop", 0, 0);
+        Stop origin = new Stop("origin", "Origin", 0, 0, StopType.NEUTRAL);
+        Stop destination = new Stop("destination", "Destination", 5, 0, StopType.NEUTRAL);
+
+        connector.onStopArrival(truck, origin, 0.0);
+        connector.onStopArrival(truck, destination, 5.0);
+        double afterArrival = player.getMoney();
+        connector.onStopArrival(truck, destination, 0.0);
+
+        assertEquals(995.0, afterArrival, 1e-9);
+        assertEquals(afterArrival, player.getMoney(), 1e-9);
+    }
+
+    @Test
     void zeroDeliveredAmountShouldNotTriggerReward() {
         Player player = new Player(500.0);
         DeliveryRewardConnector connector = new DeliveryRewardConnector(player, new DeliveryIncomeCalculator(), null);
@@ -124,8 +255,10 @@ class DeliveryRewardConnectorTest {
                 10,
                 supplyStop.distanceTo(demandStop));
 
+        double expectedMaintenance = Math.ceil(bus.getType().getRunningCostPerTile() * supplyStop.distanceTo(demandStop));
+
         assertEquals(expectedIncome, outcome.income(), 1e-9);
-        assertEquals(750.0 + expectedIncome, player.getMoney(), 1e-9);
+        assertEquals(750.0 + expectedIncome - expectedMaintenance, player.getMoney(), 1e-9);
     }
 
     @Test

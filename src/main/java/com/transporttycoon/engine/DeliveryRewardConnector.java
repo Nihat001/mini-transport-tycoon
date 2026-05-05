@@ -51,33 +51,46 @@ public class DeliveryRewardConnector {
      * Handles a stop-arrival event and applies reward when delivery is successful.
      */
     public DeliveryIncomeCalculator.DeliveryOutcome onStopArrival(Vehicle vehicle, Stop stop) {
+        return onStopArrival(vehicle, stop, Double.NaN);
+    }
+
+    /**
+     * Handles a stop-arrival event and applies delivery reward plus one
+     * distance-based running cost for the completed route leg.
+     */
+    public DeliveryIncomeCalculator.DeliveryOutcome onStopArrival(
+            Vehicle vehicle,
+            Stop stop,
+            double travelledDistanceTiles
+    ) {
         if (vehicle == null || stop == null) {
             return DeliveryIncomeCalculator.DeliveryOutcome.none();
         }
 
         Stop previousStop = lastStopByVehicle.put(vehicle.getId(), stop);
+        double distanceTiles = resolveTravelledDistance(previousStop, stop, travelledDistanceTiles);
 
-        DeliveryIncomeCalculator.DeliveryOutcome deliveryOutcome = tryUnloadAtStop(vehicle, stop, previousStop);
-        if (deliveryOutcome.successful()) {
-            if (onMoneyChanged != null) {
-                onMoneyChanged.run();
-            }
-            tryLoadAtStop(vehicle, stop);
-            return deliveryOutcome;
+        DeliveryIncomeCalculator.DeliveryOutcome deliveryOutcome = tryUnloadAtStop(vehicle, stop, distanceTiles);
+        tryLoadAtStop(vehicle, stop);
+
+        double runningCost = chargeArrivalRunningCost(vehicle, distanceTiles);
+
+        if ((deliveryOutcome.successful() || runningCost > 0.0) && onMoneyChanged != null) {
+            onMoneyChanged.run();
         }
 
-        tryLoadAtStop(vehicle, stop);
-        return DeliveryIncomeCalculator.DeliveryOutcome.none();
+        return deliveryOutcome.successful()
+                ? deliveryOutcome
+                : DeliveryIncomeCalculator.DeliveryOutcome.none();
     }
 
-    private DeliveryIncomeCalculator.DeliveryOutcome tryUnloadAtStop(Vehicle vehicle, Stop stop, Stop previousStop) {
+    private DeliveryIncomeCalculator.DeliveryOutcome tryUnloadAtStop(Vehicle vehicle, Stop stop, double distanceTiles) {
         int requestedUnloadAmount = vehicle.getCurrentLoad();
         if (requestedUnloadAmount <= 0) {
             return DeliveryIncomeCalculator.DeliveryOutcome.none();
         }
 
         GoodsType deliveredType = inferDeliveredType(vehicle);
-        double distanceTiles = previousStop != null ? previousStop.distanceTo(stop) : 0.0;
 
         if (gameMap == null) {
             return processLegacyStopDelivery(vehicle, stop, deliveredType, requestedUnloadAmount, distanceTiles);
@@ -100,6 +113,32 @@ public class DeliveryRewardConnector {
         }
 
         return DeliveryIncomeCalculator.DeliveryOutcome.none();
+    }
+
+    private double resolveTravelledDistance(Stop previousStop, Stop stop, double travelledDistanceTiles) {
+        if (Double.isFinite(travelledDistanceTiles) && travelledDistanceTiles >= 0.0) {
+            return travelledDistanceTiles;
+        }
+        return previousStop != null ? previousStop.distanceTo(stop) : 0.0;
+    }
+
+    private double chargeArrivalRunningCost(Vehicle vehicle, double distanceTiles) {
+        if (vehicle == null || distanceTiles <= 0.0) {
+            return 0.0;
+        }
+
+        double runningCost = Math.ceil(vehicle.getType().getRunningCostPerTile() * distanceTiles);
+        if (runningCost <= 0.0) {
+            return 0.0;
+        }
+
+        double charged = Math.min(player.getMoney(), runningCost);
+        if (charged <= 0.0) {
+            return 0.0;
+        }
+
+        player.spendMoney(charged);
+        return charged;
     }
 
     private DeliveryIncomeCalculator.DeliveryOutcome processLegacyStopDelivery(
