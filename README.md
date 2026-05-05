@@ -55,6 +55,18 @@ mvn test
 
 The GitLab CI pipeline is configured in `.gitlab-ci.yml` and runs Maven tests automatically.
 
+## Coverage Report
+
+Run tests with coverage:
+
+```bash
+mvn test
+```
+
+Open the local JaCoCo HTML report at `target/site/jacoco/index.html`.
+
+In GitLab, check the pipeline job artifacts for the generated JaCoCo report.
+
 ## Basic Controls / Gameplay Flow
 
 1. Start the application.
