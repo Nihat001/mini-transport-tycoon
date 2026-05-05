@@ -55,6 +55,7 @@ public class MapView extends Pane {
     private static final double DEFAULT_VIEWPORT_WIDTH = 960.0;
     private static final double DEFAULT_VIEWPORT_HEIGHT = 640.0;
     private static final double SPRITE_OPACITY_THRESHOLD = 0.10;
+    private static final String MAP_BACKGROUND_STYLE = "-fx-background-color: #26382f;";
         private static final String[] CITY_BUILDING_SPRITES = new String[] {
             "assets/buildings/buildingTiles_000.png",
             "assets/buildings/buildingTiles_001.png",
@@ -137,7 +138,13 @@ public class MapView extends Pane {
     private final Pane vehicleLayer = new Pane();
     private final Map<String, Double> vehicleHeadingById = new HashMap<>();
     private BiConsumer<Integer, Integer> tileClickHandler;
+    private TileDragHandler tileDragStartHandler;
+    private TileDragHandler tileDragHandler;
+    private Runnable tileDragEndHandler;
     private Consumer<Vehicle> vehicleClickHandler;
+    private boolean primaryDragActive = false;
+    private boolean suppressNextTileClick = false;
+    private TileCoordinate lastDragTile;
 
     // Selection highlighting
     private int selectedTileX = -1;
@@ -153,6 +160,7 @@ public class MapView extends Pane {
      */
     public MapView() {
         this.gameMap = null;
+        setStyle(MAP_BACKGROUND_STYLE);
 
         // Keep map drawings within the center region so side panels stay visible.
         Rectangle clip = new Rectangle();
@@ -162,6 +170,9 @@ public class MapView extends Pane {
         setMinSize(0.0, 0.0);
         setPrefSize(DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT);
         setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        addEventFilter(MouseEvent.MOUSE_PRESSED, this::handleMapMousePressed);
+        addEventFilter(MouseEvent.MOUSE_DRAGGED, this::handleMapMouseDragged);
+        addEventFilter(MouseEvent.MOUSE_RELEASED, this::handleMapMouseReleased);
 
         widthProperty().addListener((obs, oldWidth, newWidth) -> requestRender());
         heightProperty().addListener((obs, oldHeight, newHeight) -> requestRender());
@@ -187,12 +198,101 @@ public class MapView extends Pane {
     }
 
     /**
+     * Sets the handler called when a primary-button tile drag starts.
+     *
+     * @param handler handler returning true when the drag was handled
+     */
+    public void setOnTileDragStart(TileDragHandler handler) {
+        this.tileDragStartHandler = handler;
+    }
+
+    /**
+     * Sets the handler called when a primary-button drag enters a new tile.
+     *
+     * @param handler handler returning true when the drag was handled
+     */
+    public void setOnTileDrag(TileDragHandler handler) {
+        this.tileDragHandler = handler;
+    }
+
+    /**
+     * Sets the handler called after a primary-button tile drag ends.
+     *
+     * @param handler drag end callback
+     */
+    public void setOnTileDragEnd(Runnable handler) {
+        this.tileDragEndHandler = handler;
+    }
+
+    /**
      * Sets the handler that is called when a vehicle is clicked.
      *
      * @param handler the handler with the clicked vehicle
      */
     public void setOnVehicleClick(Consumer<Vehicle> handler) {
         this.vehicleClickHandler = handler;
+    }
+
+    private void handleMapMousePressed(MouseEvent event) {
+        if (!event.isPrimaryButtonDown()) {
+            return;
+        }
+
+        suppressNextTileClick = false;
+        primaryDragActive = true;
+        lastDragTile = findTileAtMouseEvent(event).orElse(null);
+        if (lastDragTile != null && tileDragStartHandler != null
+                && tileDragStartHandler.handle(lastDragTile.x(), lastDragTile.y())) {
+            suppressNextTileClick = true;
+        }
+    }
+
+    private void handleMapMouseDragged(MouseEvent event) {
+        if (!primaryDragActive || !event.isPrimaryButtonDown()) {
+            return;
+        }
+
+        Optional<TileCoordinate> tile = findTileAtMouseEvent(event);
+        if (tile.isEmpty()) {
+            lastDragTile = null;
+            return;
+        }
+
+        TileCoordinate currentTile = tile.get();
+        if (currentTile.equals(lastDragTile)) {
+            return;
+        }
+
+        lastDragTile = currentTile;
+        if (tileDragHandler != null && tileDragHandler.handle(currentTile.x(), currentTile.y())) {
+            suppressNextTileClick = true;
+        }
+    }
+
+    private void handleMapMouseReleased(MouseEvent event) {
+        if (!primaryDragActive) {
+            return;
+        }
+
+        primaryDragActive = false;
+        lastDragTile = null;
+        if (tileDragEndHandler != null) {
+            tileDragEndHandler.run();
+        }
+    }
+
+    private Optional<TileCoordinate> findTileAtMouseEvent(MouseEvent event) {
+        if (gameMap == null || event == null) {
+            return Optional.empty();
+        }
+
+        Point2D panePoint = sceneToLocal(event.getSceneX(), event.getSceneY());
+        RenderContext context = createRenderContext();
+        return findTileAtScreenPoint(
+                panePoint.getX(),
+                panePoint.getY(),
+                context.originX(),
+                context.originY());
     }
 
     /**
@@ -1220,6 +1320,11 @@ public class MapView extends Pane {
 
             Consumer<Vehicle> finalVehicleClickHandler = vehicleClickHandler;
             vehicleShape.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+                if (consumeSuppressedTileClick()) {
+                    e.consume();
+                    return;
+                }
+
                 if (finalVehicleClickHandler != null) {
                     finalVehicleClickHandler.accept(vehicle);
                 }
@@ -1402,22 +1507,20 @@ public class MapView extends Pane {
 
     private void addTileClickHandler(javafx.scene.Node node, int tileX, int tileY) {
         node.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
-            if (tileClickHandler != null) {
-                tileClickHandler.accept(tileX, tileY);
-            }
+            dispatchTileClick(tileX, tileY);
             e.consume();
         });
     }
 
     private void addOpaqueSpriteClickHandler(ImageView imageView, Image image, int objectTileX, int objectTileY) {
         imageView.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
-            if (tileClickHandler == null) {
+            if (consumeSuppressedTileClick() || tileClickHandler == null) {
                 e.consume();
                 return;
             }
 
             if (isOpaqueSpritePixel(imageView, image, e.getX(), e.getY())) {
-                tileClickHandler.accept(objectTileX, objectTileY);
+                dispatchTileClick(objectTileX, objectTileY);
             } else {
                 dispatchTileClickAt(imageView.localToParent(e.getX(), e.getY()));
             }
@@ -1427,6 +1530,11 @@ public class MapView extends Pane {
 
     private void addVehicleSpriteClickHandler(ImageView imageView, Vehicle vehicle) {
         imageView.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+            if (consumeSuppressedTileClick()) {
+                e.consume();
+                return;
+            }
+
             if (isOpaqueSpritePixel(imageView, imageView.getImage(), e.getX(), e.getY())) {
                 if (vehicleClickHandler != null) {
                     vehicleClickHandler.accept(vehicle);
@@ -1529,13 +1637,34 @@ public class MapView extends Pane {
             return;
         }
 
+        if (consumeSuppressedTileClick()) {
+            return;
+        }
+
         RenderContext context = createRenderContext();
         findTileAtScreenPoint(
                 panePoint.getX(),
                 panePoint.getY(),
                 context.originX(),
                 context.originY())
-                .ifPresent(tile -> tileClickHandler.accept(tile.x(), tile.y()));
+                .ifPresent(tile -> dispatchTileClick(tile.x(), tile.y()));
+    }
+
+    private void dispatchTileClick(int tileX, int tileY) {
+        if (tileClickHandler == null || consumeSuppressedTileClick()) {
+            return;
+        }
+
+        tileClickHandler.accept(tileX, tileY);
+    }
+
+    private boolean consumeSuppressedTileClick() {
+        if (!suppressNextTileClick) {
+            return false;
+        }
+
+        suppressNextTileClick = false;
+        return true;
     }
 
     private Optional<TileCoordinate> findTileAtScreenPoint(double screenX, double screenY, double originX, double originY) {
@@ -1690,6 +1819,11 @@ public class MapView extends Pane {
     }
 
     private record TileCoordinate(int x, int y) {
+    }
+
+    @FunctionalInterface
+    public interface TileDragHandler {
+        boolean handle(int tileX, int tileY);
     }
 
     /**
