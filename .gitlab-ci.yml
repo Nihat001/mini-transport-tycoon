@@ -16,3 +16,5 @@ build:
     paths:
       - target/surefire-reports/
       - target/failsafe-reports/
+      - target/site/jacoco/
+      - target/jacoco.exec
