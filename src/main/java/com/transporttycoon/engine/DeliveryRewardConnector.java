@@ -23,10 +23,11 @@ public class DeliveryRewardConnector {
     private final DeliveryIncomeCalculator incomeCalculator;
     private final Runnable onMoneyChanged;
     private final GameMap gameMap;
+    private final RouteEconomyTracker routeEconomyTracker;
     private final Map<String, Stop> lastStopByVehicle = new ConcurrentHashMap<>();
 
     public DeliveryRewardConnector(Player player, DeliveryIncomeCalculator incomeCalculator, Runnable onMoneyChanged) {
-        this(player, incomeCalculator, onMoneyChanged, null);
+        this(player, incomeCalculator, onMoneyChanged, null, null);
     }
 
     public DeliveryRewardConnector(
@@ -34,6 +35,16 @@ public class DeliveryRewardConnector {
             DeliveryIncomeCalculator incomeCalculator,
             Runnable onMoneyChanged,
             GameMap gameMap
+    ) {
+        this(player, incomeCalculator, onMoneyChanged, gameMap, null);
+    }
+
+    public DeliveryRewardConnector(
+            Player player,
+            DeliveryIncomeCalculator incomeCalculator,
+            Runnable onMoneyChanged,
+            GameMap gameMap,
+            RouteEconomyTracker routeEconomyTracker
     ) {
         if (player == null) {
             throw new IllegalArgumentException("Player cannot be null");
@@ -45,6 +56,7 @@ public class DeliveryRewardConnector {
         this.incomeCalculator = incomeCalculator;
         this.onMoneyChanged = onMoneyChanged;
         this.gameMap = gameMap;
+        this.routeEconomyTracker = routeEconomyTracker;
     }
 
     /**
@@ -71,9 +83,15 @@ public class DeliveryRewardConnector {
         double distanceTiles = resolveTravelledDistance(previousStop, stop, travelledDistanceTiles);
 
         DeliveryIncomeCalculator.DeliveryOutcome deliveryOutcome = tryUnloadAtStop(vehicle, stop, distanceTiles);
+        if (deliveryOutcome.successful() && routeEconomyTracker != null) {
+            routeEconomyTracker.recordDelivery(vehicle.getAssignedRoute(), vehicle, deliveryOutcome.income());
+        }
         tryLoadAtStop(vehicle, stop);
 
         double runningCost = chargeArrivalRunningCost(vehicle, distanceTiles);
+        if (runningCost > 0.0 && routeEconomyTracker != null) {
+            routeEconomyTracker.recordRunningCost(vehicle.getAssignedRoute(), vehicle, runningCost);
+        }
 
         if ((deliveryOutcome.successful() || runningCost > 0.0) && onMoneyChanged != null) {
             onMoneyChanged.run();

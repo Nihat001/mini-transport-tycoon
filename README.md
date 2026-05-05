@@ -67,6 +67,13 @@ Open the local JaCoCo HTML report at `target/site/jacoco/index.html`.
 
 In GitLab, check the pipeline job artifacts for the generated JaCoCo report.
 
+## Route Economy Details
+
+The Object Info panel includes a `Route Economy Details` button. It opens a table
+showing route revenue, arrival running costs, deliveries, and net profit.
+Route profit is calculated from delivery revenue minus distance-based running
+costs charged when vehicles arrive at route stops.
+
 ## Basic Controls / Gameplay Flow
 
 1. Start the application.

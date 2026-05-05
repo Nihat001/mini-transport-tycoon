@@ -187,6 +187,55 @@ class DeliveryRewardConnectorTest {
     }
 
     @Test
+    void emptyArrivalShouldRecordCostWithoutDelivery() {
+        Player player = new Player(1000.0);
+        RouteEconomyTracker tracker = new RouteEconomyTracker();
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(
+                player, new DeliveryIncomeCalculator(), null, null, tracker);
+        Truck truck = new Truck("truck-route-empty", 0, 0);
+        Stop origin = new Stop("origin", "Origin", 0, 0, StopType.NEUTRAL);
+        Stop destination = new Stop("destination", "Destination", 4, 0, StopType.NEUTRAL);
+        com.transporttycoon.model.route.Route route = new com.transporttycoon.model.route.Route("route-empty", "Empty Run");
+        route.addStop(origin);
+        route.addStop(destination);
+        truck.setAssignedRoute(route);
+
+        connector.onStopArrival(truck, origin, 0.0);
+        connector.onStopArrival(truck, destination, 4.0);
+
+        RouteEconomyTracker.RouteEconomySnapshot snapshot = tracker.getSnapshots().get(0);
+        assertEquals(0, snapshot.deliveries());
+        assertEquals(0.0, snapshot.revenue(), 1e-9);
+        assertEquals(4.0, snapshot.runningCost(), 1e-9);
+    }
+
+    @Test
+    void successfulDeliveryShouldRecordRevenueAndCostOnce() {
+        Player player = new Player(1000.0);
+        DeliveryIncomeCalculator calculator = new DeliveryIncomeCalculator();
+        RouteEconomyTracker tracker = new RouteEconomyTracker();
+        DeliveryRewardConnector connector = new DeliveryRewardConnector(player, calculator, null, null, tracker);
+        Truck truck = new Truck("truck-route-profit", 0, 0);
+        truck.load(10);
+        Stop origin = new Stop("origin", "Origin", 0, 0, StopType.SUPPLY);
+        Stop destination = new Stop("destination", "Destination", 5, 0, StopType.DEMAND);
+        com.transporttycoon.model.route.Route route = new com.transporttycoon.model.route.Route("route-profit", "Profit Run");
+        route.addStop(origin);
+        route.addStop(destination);
+        truck.setAssignedRoute(route);
+
+        connector.onStopArrival(truck, origin, 0.0);
+        connector.onStopArrival(truck, destination, 5.0);
+
+        double expectedIncome = calculator.calculateCityDeliveryIncome(GoodsType.FOOD, 10, 5.0);
+        RouteEconomyTracker.RouteEconomySnapshot snapshot = tracker.getSnapshots().get(0);
+        assertEquals(1, snapshot.deliveries());
+        assertEquals(expectedIncome, snapshot.revenue(), 1e-9);
+        assertEquals(5.0, snapshot.runningCost(), 1e-9);
+        assertEquals(expectedIncome - 5.0, snapshot.netProfit(), 1e-9);
+    }
+
+    @Test
     void sameStopShouldNotChargeMaintenanceRepeatedlyWithoutMovement() {
         Player player = new Player(1000.0);
         DeliveryRewardConnector connector = new DeliveryRewardConnector(player, new DeliveryIncomeCalculator(), null);

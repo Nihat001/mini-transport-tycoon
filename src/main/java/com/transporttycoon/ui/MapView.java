@@ -494,12 +494,7 @@ public class MapView extends Pane {
     }
 
     private IsometricProjection.ScreenPoint screenToTile(double screenX, double screenY, double originX, double originY) {
-        double a = (screenX - originX) / projection.getHalfTileWidth();
-        double b = (screenY - originY) / projection.getHalfTileHeight();
-
-        double tileX = (a + b) / 2.0;
-        double tileY = (b - a) / 2.0;
-        return new IsometricProjection.ScreenPoint(tileX, tileY);
+        return projection.screenToTile(screenX, screenY, originX, originY);
     }
 
     private int clamp(int value, int min, int max) {
@@ -1079,7 +1074,7 @@ public class MapView extends Pane {
                 spriteView.setFitHeight(spriteHeight);
                 spriteView.setPreserveRatio(true);
                 placeSpriteByOpaqueFooting(spriteView, garageSprite.get(), point.x(), point.y() + projection.getHalfTileHeight());
-                addTileClickHandler(spriteView, gx, gy);
+                addOpaqueSpriteClickHandler(spriteView, garageSprite.get(), gx, gy);
                 getChildren().add(spriteView);
                 continue;
             }
@@ -1121,7 +1116,7 @@ public class MapView extends Pane {
             int stopTileY = (int) Math.floor(stop.getPositionY());
             ImageView stopSprite = createStopSpriteView(stop, point.x(), point.y(), 1.0);
             if (stopSprite != null) {
-                addTileClickHandler(stopSprite, stopTileX, stopTileY);
+                addOpaqueSpriteClickHandler(stopSprite, stopSprite.getImage(), stopTileX, stopTileY);
                 getChildren().add(stopSprite);
                 continue;
             }
@@ -1161,7 +1156,7 @@ public class MapView extends Pane {
                 int stopTileY = (int) Math.floor(stop.getPositionY());
                 ImageView stopSprite = createStopSpriteView(stop, point.x(), point.y(), 0.88);
                 if (stopSprite != null) {
-                    addTileClickHandler(stopSprite, stopTileX, stopTileY);
+                    addOpaqueSpriteClickHandler(stopSprite, stopSprite.getImage(), stopTileX, stopTileY);
                     getChildren().add(stopSprite);
                     continue;
                 }
@@ -1200,13 +1195,7 @@ public class MapView extends Pane {
 
             ImageView spriteView = createVehicleSpriteView(vehicle, point.x(), centerY, size, headingDegrees);
             if (spriteView != null) {
-                Consumer<Vehicle> finalVehicleClickHandler = vehicleClickHandler;
-                spriteView.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
-                    if (finalVehicleClickHandler != null) {
-                        finalVehicleClickHandler.accept(vehicle);
-                    }
-                    e.consume();
-                });
+                addVehicleSpriteClickHandler(spriteView, vehicle);
                 vehicleLayer.getChildren().add(spriteView);
                 continue;
             }
@@ -1398,12 +1387,14 @@ public class MapView extends Pane {
         outer.setStroke(Color.YELLOW);
         outer.setStrokeWidth(2.5);
         outer.setOpacity(0.9);
+        outer.setMouseTransparent(true);
 
         Polygon inner = new Polygon(projection.createInsetDiamond(point.x(), point.y(), 0.12));
         inner.setFill(Color.TRANSPARENT);
         inner.setStroke(Color.WHITE);
         inner.setStrokeWidth(1.1);
         inner.setOpacity(0.95);
+        inner.setMouseTransparent(true);
 
         getChildren().add(outer);
         getChildren().add(inner);
@@ -1427,6 +1418,19 @@ public class MapView extends Pane {
 
             if (isOpaqueSpritePixel(imageView, image, e.getX(), e.getY())) {
                 tileClickHandler.accept(objectTileX, objectTileY);
+            } else {
+                dispatchTileClickAt(imageView.localToParent(e.getX(), e.getY()));
+            }
+            e.consume();
+        });
+    }
+
+    private void addVehicleSpriteClickHandler(ImageView imageView, Vehicle vehicle) {
+        imageView.addEventFilter(MouseEvent.MOUSE_CLICKED, e -> {
+            if (isOpaqueSpritePixel(imageView, imageView.getImage(), e.getX(), e.getY())) {
+                if (vehicleClickHandler != null) {
+                    vehicleClickHandler.accept(vehicle);
+                }
             } else {
                 dispatchTileClickAt(imageView.localToParent(e.getX(), e.getY()));
             }
@@ -1526,13 +1530,45 @@ public class MapView extends Pane {
         }
 
         RenderContext context = createRenderContext();
-        IsometricProjection.ScreenPoint tilePoint =
-                screenToTile(panePoint.getX(), panePoint.getY(), context.originX(), context.originY());
-        int tileX = (int) Math.round(tilePoint.x());
-        int tileY = (int) Math.round(tilePoint.y());
-        if (gameMap.isInsideBounds(tileX, tileY)) {
-            tileClickHandler.accept(tileX, tileY);
+        findTileAtScreenPoint(
+                panePoint.getX(),
+                panePoint.getY(),
+                context.originX(),
+                context.originY())
+                .ifPresent(tile -> tileClickHandler.accept(tile.x(), tile.y()));
+    }
+
+    private Optional<TileCoordinate> findTileAtScreenPoint(double screenX, double screenY, double originX, double originY) {
+        IsometricProjection.ScreenPoint tilePoint = screenToTile(screenX, screenY, originX, originY);
+        int baseX = (int) Math.floor(tilePoint.x());
+        int baseY = (int) Math.floor(tilePoint.y());
+
+        TileCoordinate bestTile = null;
+        double bestDistance = Double.POSITIVE_INFINITY;
+        for (int y = baseY - 1; y <= baseY + 2; y++) {
+            for (int x = baseX - 1; x <= baseX + 2; x++) {
+                if (!gameMap.isInsideBounds(x, y)) {
+                    continue;
+                }
+
+                IsometricProjection.ScreenPoint center = projection.tileToScreen(x, y, originX, originY);
+                double normalizedDistance = projection.normalizedDiamondDistance(
+                        screenX,
+                        screenY,
+                        center.x(),
+                        center.y());
+                if (normalizedDistance < bestDistance) {
+                    bestDistance = normalizedDistance;
+                    bestTile = new TileCoordinate(x, y);
+                }
+            }
         }
+
+        double sideFaceTolerance = 1.0 + (projection.getTileElevation() / projection.getHalfTileHeight());
+        if (bestTile != null && bestDistance <= sideFaceTolerance) {
+            return Optional.of(bestTile);
+        }
+        return Optional.empty();
     }
 
     private Color getStopColor(StopType type) {
@@ -1651,6 +1687,9 @@ public class MapView extends Pane {
     }
 
     private record SpriteOpaqueBounds(int minX, int minY, int maxX, int maxY) {
+    }
+
+    private record TileCoordinate(int x, int y) {
     }
 
     /**
