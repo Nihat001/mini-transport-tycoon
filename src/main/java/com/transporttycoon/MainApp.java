@@ -3,6 +3,7 @@ package com.transporttycoon;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -562,6 +563,79 @@ public class MainApp extends Application {
                 new RouteEconomyDialog(stage, routeEconomyTracker.getSnapshots()).show());
         refreshEconomyPanel.run();
 
+        java.util.function.BiFunction<Integer, Integer, Boolean> attemptBuildRoadAtTile = (x, y) -> {
+            Tile clickedTile = gameMap.getTile(x, y);
+            if (clickedTile instanceof WaterTile waterTile) {
+                if (waterTile.isRiver() && bridgeManager.canBuildBridge(x, y)) {
+                    double bridgeCost = BridgeManager.BRIDGE_COST;
+                    if (player.getMoney() < bridgeCost) {
+                        infoPanel.setError("Not enough money for bridge. Cost: $" + (long) bridgeCost);
+                        return false;
+                    }
+                    bridgeManager.buildBridge(x, y, player);
+                    mapView.refresh();
+                    refreshMoneyLabel.run();
+                    refreshEconomyPanel.run();
+                    checkBankruptcy.run();
+                    if (gameOver.get()) {
+                        return true;
+                    }
+                    infoPanel.setSuccess("Built bridge at " + x + "," + y
+                            + " (-$" + (long) bridgeCost + ")");
+                    return true;
+                }
+                infoPanel.setError("Cannot build on " + (waterTile.isRiver() ? "river" : "lake") + " at " + x + "," + y);
+                return false;
+            }
+
+            if (!gameMap.canBuildRoad(x, y)) {
+                infoPanel.setError("Cannot build road at " + x + "," + y);
+                return false;
+            }
+
+            double terrainCostModifier = gameMap.getTile(x, y).getConstructionCostModifier();
+            double actualRoadCost = constructionCostManager.calculateRoadConstructionCost(terrainCostModifier);
+
+            if (!constructionCostManager.chargeRoadConstruction(player, terrainCostModifier)) {
+                infoPanel.setError("Not enough money to build road. Cost: $"
+                        + (long) Math.ceil(actualRoadCost));
+                return false;
+            }
+
+            gameMap.buildRoad(x, y);
+            mapView.refresh();
+            refreshMoneyLabel.run();
+            refreshEconomyPanel.run();
+            checkBankruptcy.run();
+            if (gameOver.get()) {
+                return true;
+            }
+            infoPanel.setSuccess("Built road at " + x + "," + y
+                    + " (-$" + (long) Math.ceil(actualRoadCost) + ")");
+            return true;
+        };
+
+        Set<String> roadDragVisitedTiles = new HashSet<>();
+        java.util.function.BiFunction<Integer, Integer, Boolean> handleRoadDragTile = (x, y) -> {
+            if (currentTool != BuildTool.ROAD || gameOver.get()) {
+                return false;
+            }
+
+            String tileKey = x + ":" + y;
+            if (!roadDragVisitedTiles.add(tileKey)) {
+                return true;
+            }
+            attemptBuildRoadAtTile.apply(x, y);
+            return true;
+        };
+
+        mapView.setOnTileDragStart((x, y) -> {
+            roadDragVisitedTiles.clear();
+            return handleRoadDragTile.apply(x, y);
+        });
+        mapView.setOnTileDrag(handleRoadDragTile::apply);
+        mapView.setOnTileDragEnd(roadDragVisitedTiles::clear);
+
         mapView.setOnTileClick((x, y) -> {
             if (gameOver.get()) {
                 infoPanel.setError("Game Over: You are bankrupt.");
@@ -669,55 +743,7 @@ public class MainApp extends Application {
             }
 
             if (currentTool == BuildTool.ROAD) {
-                // Try bridge first if it's a water tile
-                Tile clickedTile = gameMap.getTile(x, y);
-                if (clickedTile instanceof WaterTile waterTile) {
-                    if (waterTile.isRiver() && bridgeManager.canBuildBridge(x, y)) {
-                        double bridgeCost = BridgeManager.BRIDGE_COST;
-                        if (player.getMoney() < bridgeCost) {
-                            infoPanel.setError("Not enough money for bridge. Cost: $" + (long) bridgeCost);
-                            return;
-                        }
-                        bridgeManager.buildBridge(x, y, player);
-                        mapView.refresh();
-                        refreshMoneyLabel.run();
-                        refreshEconomyPanel.run();
-                        checkBankruptcy.run();
-                        if (gameOver.get()) {
-                            return;
-                        }
-                        infoPanel.setSuccess("Built bridge at " + x + "," + y
-                                + " (-$" + (long) bridgeCost + ")");
-                        return;
-                    }
-                    infoPanel.setError("Cannot build on " + (waterTile.isRiver() ? "river" : "lake") + " at " + x + "," + y);
-                    return;
-                }
-
-                if (!gameMap.canBuildRoad(x, y)) {
-                    infoPanel.setError("Cannot build road at " + x + "," + y);
-                    return;
-                }
-
-                double terrainCostModifier = gameMap.getTile(x, y).getConstructionCostModifier();
-                double actualRoadCost = constructionCostManager.calculateRoadConstructionCost(terrainCostModifier);
-
-                if (!constructionCostManager.chargeRoadConstruction(player, terrainCostModifier)) {
-                    infoPanel.setError("Not enough money to build road. Cost: $"
-                            + (long) Math.ceil(actualRoadCost));
-                    return;
-                }
-
-                gameMap.buildRoad(x, y);
-                mapView.refresh();
-                refreshMoneyLabel.run();
-                refreshEconomyPanel.run();
-                checkBankruptcy.run();
-                if (gameOver.get()) {
-                    return;
-                }
-                infoPanel.setSuccess("Built road at " + x + "," + y
-                        + " (-$" + (long) Math.ceil(actualRoadCost) + ")");
+                attemptBuildRoadAtTile.apply(x, y);
                 return;
             }
 
