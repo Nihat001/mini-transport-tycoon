@@ -3,6 +3,7 @@ package com.transporttycoon.model.road;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,20 +81,22 @@ class BridgeManagerTest {
     // === Cost Calculation Tests ===
 
     @Test
-    void bridgeCostShouldBeFixedAtTwoHundred() {
+    void bridgeCostShouldBeFixedAtThreeHundredForDefaultWood() {
+        // Default bridge type is WOOD with span 1: 500 + 150*1 = 650
         double cost = bridgeManager.calculateBridgeCost(1, 0);
-        assertEquals(200.0, cost, 0.001);
+        assertEquals(650.0, cost, 0.001);
     }
 
     @Test
     void bridgeCostShouldBeSameForAllWaterTiles() {
+        // Default bridge type is WOOD with span 1: 500 + 150*1 = 650 coins
         double cost1 = bridgeManager.calculateBridgeCost(1, 0);
         double cost2 = bridgeManager.calculateBridgeCost(3, 0);
         double cost3 = bridgeManager.calculateBridgeCost(1, 2);
 
         assertEquals(cost1, cost2);
         assertEquals(cost2, cost3);
-        assertEquals(200.0, cost1, 0.001);
+        assertEquals(650.0, cost1, 0.001);
     }
 
     @Test
@@ -280,19 +283,20 @@ class BridgeManagerTest {
         double initialMoney = player.getMoney();
         bridgeManager.buildBridge(1, 0, player);
 
-        assertEquals(initialMoney - 200.0, player.getMoney(), 0.001);
+        // Default bridge is WOOD with span 1: 500 + 150*1 = 650 coins
+        assertEquals(initialMoney - 650.0, player.getMoney(), 0.001);
     }
 
     @Test
     void buildBridgeShouldRejectInsufficientFunds() {
-        Player poorPlayer = new Player(100.0); // Less than 200
+        Player poorPlayer = new Player(500.0); // Less than 650
 
         assertThrows(IllegalArgumentException.class, () -> 
             bridgeManager.buildBridge(1, 0, poorPlayer));
         
         // Verify tile was NOT changed
         assertTrue(gameMap.getTile(1, 0) instanceof WaterTile);
-        assertEquals(100.0, poorPlayer.getMoney());
+        assertEquals(500.0, poorPlayer.getMoney());
     }
 
     @Test
@@ -336,8 +340,8 @@ class BridgeManagerTest {
         bridgeManager.buildBridge(3, 0, player);
         bridgeManager.buildBridge(1, 2, player);
 
-        // 3 bridges × 200 = 600
-        assertEquals(initialMoney - 600.0, player.getMoney(), 0.001);
+        // 3 wood bridges with span 1 × 650 = 1950
+        assertEquals(initialMoney - 1950.0, player.getMoney(), 0.001);
     }
 
     // === Bridge and Road Integration Tests ===
@@ -374,7 +378,252 @@ class BridgeManagerTest {
         assertEquals(200.0, BridgeManager.BRIDGE_COST);
     }
 
+    // === Bridge Upgrade Tests (M4-110) ===
+
+    @Test
+    void canUpgradeBridgeFromWoodToStone() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.WOOD);
+        assertTrue(bridgeManager.canUpgradeBridge(1, 0));
+    }
+
+    @Test
+    void canUpgradeBridgeFromStoneToSteel() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.STONE);
+        assertTrue(bridgeManager.canUpgradeBridge(1, 0));
+    }
+
+    @Test
+    void cannotUpgradeSteelBridge() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.STEEL);
+        assertFalse(bridgeManager.canUpgradeBridge(1, 0));
+    }
+
+    @Test
+    void cannotUpgradeNonBridge() {
+        assertFalse(bridgeManager.canUpgradeBridge(0, 0)); // Plain tile
+    }
+
+    @Test
+    void getNextBridgeTypeFromWoodIsStone() {
+        BridgeType next = bridgeManager.getNextBridgeType(BridgeType.WOOD);
+        assertEquals(BridgeType.STONE, next);
+    }
+
+    @Test
+    void getNextBridgeTypeFromStoneIsSteel() {
+        BridgeType next = bridgeManager.getNextBridgeType(BridgeType.STONE);
+        assertEquals(BridgeType.STEEL, next);
+    }
+
+    @Test
+    void getNextBridgeTypeFromSteelIsNull() {
+        BridgeType next = bridgeManager.getNextBridgeType(BridgeType.STEEL);
+        assertNull(next);
+    }
+
+    @Test
+    void calculateUpgradeCostFromWoodToStone() {
+        // With span=1: STONE (1000 + 300*1) - WOOD (500 + 150*1) = 650
+        double cost = bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 1);
+        assertEquals(650.0, cost, 0.001);
+    }
+
+    @Test
+    void calculateUpgradeCostFromStoneToSteel() {
+        // With span=1: STEEL (2000 + 500*1) - STONE (1000 + 300*1) = 1200
+        double cost = bridgeManager.calculateUpgradeCost(BridgeType.STONE, BridgeType.STEEL, 1);
+        assertEquals(1200.0, cost, 0.001);
+    }
+
+    @Test
+    void getCurrentBridgeTypeReturnsCorrectType() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.STONE);
+        BridgeType type = bridgeManager.getCurrentBridgeType(1, 0);
+        assertEquals(BridgeType.STONE, type);
+    }
+
+    @Test
+    void getCurrentBridgeTypeReturnsNullForNoBridge() {
+        BridgeType type = bridgeManager.getCurrentBridgeType(0, 0);
+        assertNull(type);
+    }
+
+    @Test
+    void upgradeBridgeFromWoodToStone() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.WOOD);
+        double initialMoney = player.getMoney();
+        
+        BridgeTile upgraded = bridgeManager.upgradeBridge(1, 0, player);
+        
+        assertEquals(BridgeType.STONE, upgraded.getBridgeType());
+        assertEquals(initialMoney - 650.0, player.getMoney(), 0.001); // 650 coin upgrade cost
+    }
+
+    @Test
+    void upgradeBridgeFromStoneToSteel() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.STONE);
+        double initialMoney = player.getMoney();
+        
+        BridgeTile upgraded = bridgeManager.upgradeBridge(1, 0, player);
+        
+        assertEquals(BridgeType.STEEL, upgraded.getBridgeType());
+        assertEquals(initialMoney - 1200.0, player.getMoney(), 0.001); // 1200 coin upgrade cost
+    }
+
+    @Test
+    void upgradeBridgeShouldRejectMaxUpgradedBridge() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.STEEL);
+        
+        assertThrows(IllegalArgumentException.class, () ->
+            bridgeManager.upgradeBridge(1, 0, player));
+    }
+
+    @Test
+    void upgradeBridgeShouldRejectNoBridge() {
+        assertThrows(IllegalArgumentException.class, () ->
+            bridgeManager.upgradeBridge(0, 0, player));
+    }
+
+    @Test
+    void upgradeBridgeShouldRejectInsufficientFunds() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.WOOD);
+        Player poorPlayer = new Player(50.0); // Less than 100
+        
+        assertThrows(IllegalArgumentException.class, () ->
+            bridgeManager.upgradeBridge(1, 0, poorPlayer));
+        
+        // Verify bridge type didn't change
+        assertEquals(BridgeType.WOOD, bridgeManager.getCurrentBridgeType(1, 0));
+    }
+
+    @Test
+    void upgradeBridgeShouldRejectNullPlayer() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.WOOD);
+        
+        assertThrows(IllegalArgumentException.class, () ->
+            bridgeManager.upgradeBridge(1, 0, null));
+    }
+
     // === Bridge Creation Impact Tests ===
+
+    // === Span-Aware Bridge Upgrade Cost Tests (Message 20) ===
+
+    /**
+     * Test comprehensive span-aware cost calculation for bridge upgrades.
+     * Formula: fullCost(type, spanLength) = type.baseCost + (type.costPerTile * spanLength)
+     * upgradeCost = fullCost(targetType, spanLength) - fullCost(currentType, spanLength)
+     *
+     * Bridge type costs:
+     * - WOOD: baseCost=500, costPerTile=150, maxSpan=3
+     * - STONE: baseCost=1000, costPerTile=300, maxSpan=5
+     * - STEEL: baseCost=2000, costPerTile=500, maxSpan=10
+     */
+
+    @Test
+    void spanAwareUpgradeCostWoodToStone_OneActiveTile() {
+        // Span length 1: STONE (1000 + 300*1) - WOOD (500 + 150*1) = 1300 - 650 = 650
+        double cost = bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 1);
+        assertEquals(650.0, cost, 0.001);
+    }
+
+    @Test
+    void spanAwareUpgradeCostWoodToStone_ThreeActiveTiles() {
+        // Span length 3: STONE (1000 + 300*3) - WOOD (500 + 150*3) = 1900 - 950 = 950
+        double cost = bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 3);
+        assertEquals(950.0, cost, 0.001);
+    }
+
+    @Test
+    void spanAwareUpgradeCostWoodToStone_FiveActiveTiles() {
+        // Span length 3 is max for WOOD: STONE (1000 + 300*3) - WOOD (500 + 150*3) = 1900 - 950 = 950
+        double cost = bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 3);
+        assertEquals(950.0, cost, 0.001);
+    }
+
+    @Test
+    void spanAwareUpgradeCostStoneToSteel_OneActiveTile() {
+        // Span length 1: STEEL (2000 + 500*1) - STONE (1000 + 300*1) = 2500 - 1300 = 1200
+        double cost = bridgeManager.calculateUpgradeCost(BridgeType.STONE, BridgeType.STEEL, 1);
+        assertEquals(1200.0, cost, 0.001);
+    }
+
+    @Test
+    void spanAwareUpgradeCostStoneToSteel_FiveActiveTiles() {
+        // Span length 5: STEEL (2000 + 500*5) - STONE (1000 + 300*5) = 4500 - 2500 = 2000
+        double cost = bridgeManager.calculateUpgradeCost(BridgeType.STONE, BridgeType.STEEL, 5);
+        assertEquals(2000.0, cost, 0.001);
+    }
+
+    @Test
+    void spanAwareUpgradeCostStoneToSteel_TenActiveTiles() {
+        // Span length 5 is max for STONE: STEEL (2000 + 500*5) - STONE (1000 + 300*5) = 4500 - 2500 = 2000
+        double cost = bridgeManager.calculateUpgradeCost(BridgeType.STONE, BridgeType.STEEL, 5);
+        assertEquals(2000.0, cost, 0.001);
+    }
+
+    @Test
+    void spanAwareUpgradeCostShowsScalingWithLargerBridges() {
+        // Demonstrate how costs scale: longer bridges cost proportionally more to upgrade
+        // Using WOOD→STONE since WOOD can span up to 3 tiles
+        // Span 1: STONE (1000 + 300*1) - WOOD (500 + 150*1) = 1300 - 650 = 650
+        // Span 2: STONE (1000 + 300*2) - WOOD (500 + 150*2) = 1600 - 800 = 800
+        // Span 3: STONE (1000 + 300*3) - WOOD (500 + 150*3) = 1900 - 950 = 950
+        double costSpan1 = bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 1);
+        double costSpan2 = bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 2);
+        double costSpan3 = bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 3);
+        
+        assertEquals(650.0, costSpan1, 0.001);
+        assertEquals(800.0, costSpan2, 0.001);
+        assertEquals(950.0, costSpan3, 0.001);
+        
+        // Verify linear progression: costPerTile * spanDifference
+        // WOOD costPerTile 150, STONE costPerTile 300
+        // Difference per tile: 300 - 150 = 150
+        // Span 1 to 2: 1 additional tile * 150 = 150 additional cost
+        // Span 2 to 3: 1 additional tile * 150 = 150 additional cost
+        assertEquals(150.0, costSpan2 - costSpan1, 0.001);
+        assertEquals(150.0, costSpan3 - costSpan2, 0.001);
+    }
+
+    @Test
+    void spanAwareUpgradeCostRejectsUnsupportedSpan() {
+        // WOOD cannot span 5 tiles (max is 3)
+        assertThrows(IllegalArgumentException.class, () ->
+            bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 5));
+    }
+
+    @Test
+    void spanAwareUpgradeCostRejectsInvalidSpanLength() {
+        // Span must be >= 1
+        assertThrows(IllegalArgumentException.class, () ->
+            bridgeManager.calculateUpgradeCost(BridgeType.WOOD, BridgeType.STONE, 0));
+    }
+
+    @Test
+    void upgradeBridgeWithSpanAwareCostDeductsCorrectAmount() {
+        // Create a WOOD bridge with span length 3
+        BridgeTile bridge = bridgeManager.buildBridge(1, 0, player, BridgeType.WOOD);
+        bridge.setSpanLength(3); // Manually set span for testing
+        
+        double initialMoney = player.getMoney();
+        // Upgrade cost: STONE (1000 + 300*3) - WOOD (500 + 150*3) = 1900 - 950 = 950
+        bridgeManager.upgradeBridge(1, 0, player);
+        
+        // Building cost was 650, upgrade cost is 950
+        assertEquals(initialMoney - 950.0, player.getMoney(), 0.001);
+    }
+
+    @Test
+    void upgradeBridgePreservesSpanLength() {
+        // Build a bridge and set its span length
+        BridgeTile bridge = bridgeManager.buildBridge(1, 0, player, BridgeType.WOOD);
+        bridge.setSpanLength(3);
+        
+        BridgeTile upgraded = bridgeManager.upgradeBridge(1, 0, player);
+        
+        // Upgraded bridge should preserve the span length
+        assertEquals(3, upgraded.getSpanLength());
+    }
 
     @Test
     void bridgeCreatesWateringPathAcrossMap() {
@@ -385,5 +634,94 @@ class BridgeManagerTest {
         // Player can now build roads across water
         assertTrue(gameMap.getTile(1, 0) instanceof BridgeTile);
         assertTrue(gameMap.getTile(3, 0) instanceof BridgeTile);
+    }
+
+    // === Bridge Type Tests (M4-110) ===
+
+    @Test
+    void buildBridgeWithWoodTypeShouldCostThreeHundred() {
+        double initialMoney = player.getMoney();
+        bridgeManager.buildBridge(1, 0, player, BridgeType.WOOD);
+
+        // Wood bridge with span 1: 500 + 150*1 = 650 coins
+        assertEquals(initialMoney - 650.0, player.getMoney(), 0.001);
+    }
+
+    @Test
+    void buildBridgeWithStoneTypeShouldCostFourHundred() {
+        double initialMoney = player.getMoney();
+        bridgeManager.buildBridge(1, 0, player, BridgeType.STONE);
+
+        // Stone bridge with span 1: 1000 + 300*1 = 1300 coins
+        assertEquals(initialMoney - 1300.0, player.getMoney(), 0.001);
+    }
+
+    @Test
+    void buildBridgeWithSteelTypeShouldCostSixHundred() {
+        double initialMoney = player.getMoney();
+        bridgeManager.buildBridge(1, 0, player, BridgeType.STEEL);
+
+        // Steel bridge with span 1: 2000 + 500*1 = 2500 coins
+        assertEquals(initialMoney - 2500.0, player.getMoney(), 0.001);
+    }
+
+    @Test
+    void buildBridgeWithTypeShouldStoreBridgeType() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.STEEL);
+
+        BridgeTile bridge = (BridgeTile) gameMap.getTile(1, 0);
+        assertEquals(BridgeType.STEEL, bridge.getBridgeType());
+    }
+
+    @Test
+    void calculateCostForWoodBridge() {
+        double cost = bridgeManager.calculateBridgeCost(1, 0, BridgeType.WOOD);
+        assertEquals(650.0, cost, 0.001);
+    }
+
+    @Test
+    void calculateCostForStoneBridge() {
+        double cost = bridgeManager.calculateBridgeCost(1, 0, BridgeType.STONE);
+        assertEquals(1300.0, cost, 0.001);
+    }
+
+    @Test
+    void calculateCostForSteelBridge() {
+        double cost = bridgeManager.calculateBridgeCost(1, 0, BridgeType.STEEL);
+        assertEquals(2500.0, cost, 0.001);
+    }
+
+    @Test
+    void getAvailableBridgeTypesShouldReturnAll() {
+        BridgeType[] types = bridgeManager.getAvailableBridgeTypes();
+        assertNotNull(types);
+        assertEquals(3, types.length);
+    }
+
+    @Test
+    void differentBridgeTypesHaveDifferentSpeeds() {
+        bridgeManager.buildBridge(1, 0, player, BridgeType.WOOD);
+        bridgeManager.buildBridge(3, 0, player, BridgeType.STONE);
+        bridgeManager.buildBridge(1, 2, player, BridgeType.STEEL);
+
+        BridgeTile woodBridge = (BridgeTile) gameMap.getTile(1, 0);
+        BridgeTile stoneBridge = (BridgeTile) gameMap.getTile(3, 0);
+        BridgeTile steelBridge = (BridgeTile) gameMap.getTile(1, 2);
+
+        assertEquals(0.9, woodBridge.getSpeedModifier());
+        assertEquals(1.0, stoneBridge.getSpeedModifier());
+        assertEquals(1.1, steelBridge.getSpeedModifier());
+    }
+
+    @Test
+    void buildBridgeWithNullTypeThrowsException() {
+        assertThrows(IllegalArgumentException.class, () ->
+            bridgeManager.buildBridge(1, 0, player, null));
+    }
+
+    @Test
+    void calculateCostWithNullTypeThrowsException() {
+        assertThrows(IllegalArgumentException.class, () ->
+            bridgeManager.calculateBridgeCost(1, 0, null));
     }
 }

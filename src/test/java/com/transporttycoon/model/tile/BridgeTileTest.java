@@ -3,8 +3,11 @@ package com.transporttycoon.model.tile;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+
+import com.transporttycoon.model.road.BridgeType;
 
 /**
  * Unit tests for BridgeTile terrain.
@@ -14,13 +17,15 @@ import org.junit.jupiter.api.Test;
  *   <li>Bridge tiles are buildable</li>
  *   <li>Bridge tiles are traversable</li>
  *   <li>Bridge tiles have correct cost modifier (2.0x)</li>
- *   <li>Bridge tiles have normal speed modifier (1.0x)</li>
+ *   <li>Bridge tiles have speed modifier based on type</li>
  *   <li>Bridges enable crossing of water obstacles</li>
+ *   <li>Different bridge types have different speeds</li>
  * </ul>
  *
  * @author Member 2
  * @since Milestone 2
  * @see BridgeTile
+ * @see BridgeType
  * @see FR-03 Special structures allow roads over forbidden terrain (bridges)
  * @see Issue #5 Implement Bridge logic for water tiles
  */
@@ -140,5 +145,92 @@ class BridgeTileTest {
         BridgeTile bridge = new BridgeTile(1, 1);
 
         assertEquals(plain.getSpeedModifier(), bridge.getSpeedModifier());
+    }
+
+    // === Bridge Type Tests (M4-110) ===
+
+    @Test
+    void defaultBridgeConstructorUsesStoneBridgeType() {
+        BridgeTile bridge = new BridgeTile(0, 0);
+        assertEquals(BridgeType.STONE, bridge.getBridgeType());
+    }
+
+    @Test
+    void constructorAcceptsBridgeType() {
+        BridgeTile bridge = new BridgeTile(5, 7, BridgeType.STEEL);
+        assertEquals(BridgeType.STEEL, bridge.getBridgeType());
+        assertEquals(5, bridge.getX());
+        assertEquals(7, bridge.getY());
+    }
+
+    @Test
+    void constructorRejectsNullBridgeType() {
+        assertThrows(IllegalArgumentException.class, () ->
+            new BridgeTile(0, 0, null));
+    }
+
+    @Test
+    void woodBridgeHasSlowerSpeed() {
+        BridgeTile woodBridge = new BridgeTile(0, 0, BridgeType.WOOD);
+        assertEquals(0.9, woodBridge.getSpeedModifier());
+    }
+
+    @Test
+    void stoneBridgeHasNormalSpeed() {
+        BridgeTile stoneBridge = new BridgeTile(0, 0, BridgeType.STONE);
+        assertEquals(1.0, stoneBridge.getSpeedModifier());
+    }
+
+    @Test
+    void steelBridgeHasFasterSpeed() {
+        BridgeTile steelBridge = new BridgeTile(0, 0, BridgeType.STEEL);
+        assertEquals(1.1, steelBridge.getSpeedModifier());
+    }
+
+    @Test
+    void differentBridgeTypesHaveDifferentSpeeds() {
+        BridgeTile woodBridge = new BridgeTile(0, 0, BridgeType.WOOD);
+        BridgeTile stoneBridge = new BridgeTile(0, 0, BridgeType.STONE);
+        BridgeTile steelBridge = new BridgeTile(0, 0, BridgeType.STEEL);
+
+        assertNotEquals(woodBridge.getSpeedModifier(), stoneBridge.getSpeedModifier());
+        assertNotEquals(stoneBridge.getSpeedModifier(), steelBridge.getSpeedModifier());
+        assertNotEquals(woodBridge.getSpeedModifier(), steelBridge.getSpeedModifier());
+    }
+
+    @Test
+    void allBridgeTypesStillBuildable() {
+        for (BridgeType type : BridgeType.getAllTypes()) {
+            BridgeTile bridge = new BridgeTile(0, 0, type);
+            assertTrue(bridge.isBuildable(), type.getDisplayName() + " should be buildable");
+        }
+    }
+
+    @Test
+    void allBridgeTypesStillTraversable() {
+        for (BridgeType type : BridgeType.getAllTypes()) {
+            BridgeTile bridge = new BridgeTile(0, 0, type);
+            assertTrue(bridge.isTraversable(), type.getDisplayName() + " should be traversable");
+        }
+    }
+
+    @Test
+    void allBridgeTypesHaveTwoXConstructionCostModifier() {
+        for (BridgeType type : BridgeType.getAllTypes()) {
+            BridgeTile bridge = new BridgeTile(0, 0, type);
+            assertEquals(2.0, bridge.getConstructionCostModifier(),
+                type.getDisplayName() + " should have 2.0x construction cost modifier");
+        }
+    }
+
+    @Test
+    void getBridgeTypeReturnsCorrectType() {
+        BridgeTile woodBridge = new BridgeTile(0, 0, BridgeType.WOOD);
+        BridgeTile stoneBridge = new BridgeTile(1, 1, BridgeType.STONE);
+        BridgeTile steelBridge = new BridgeTile(2, 2, BridgeType.STEEL);
+
+        assertEquals(BridgeType.WOOD, woodBridge.getBridgeType());
+        assertEquals(BridgeType.STONE, stoneBridge.getBridgeType());
+        assertEquals(BridgeType.STEEL, steelBridge.getBridgeType());
     }
 }

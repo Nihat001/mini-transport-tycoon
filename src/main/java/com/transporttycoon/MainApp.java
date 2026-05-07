@@ -27,6 +27,7 @@ import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.road.BridgeManager;
+import com.transporttycoon.model.road.BridgeType;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
@@ -60,6 +61,7 @@ import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
@@ -87,7 +89,7 @@ public class MainApp extends Application {
      * Enumeration of available build tools.
      */
     private enum BuildTool {
-        SELECT, ROAD, GARAGE, STOP, DEMOLISH
+        SELECT, ROAD, GARAGE, STOP, DEMOLISH, UPGRADE
     }
 
     /**
@@ -332,7 +334,7 @@ public class MainApp extends Application {
         speed4xButton.setToggleGroup(speedGroup);
         speed1xButton.setSelected(true);
         HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
-        Button[] buildButtons = new Button[5];
+        Button[] buildButtons = new Button[6];
 
         // Enhanced simulation status refresh (M3-33)
         Runnable refreshSimulationDisplay = () -> {
@@ -548,13 +550,17 @@ public class MainApp extends Application {
         Button demolishButton = new Button("Demolish");
         demolishButton.setOnAction(e -> selectTool(BuildTool.DEMOLISH, demolishButton));
 
+        Button upgradeButton = new Button("Upgrade Bridge");
+        upgradeButton.setOnAction(e -> selectTool(BuildTool.UPGRADE, upgradeButton));
+
         buildButtons[0] = selectButton;
         buildButtons[1] = roadButton;
         buildButtons[2] = garageButton;
         buildButtons[3] = stopButton;
         buildButtons[4] = demolishButton;
+        buildButtons[5] = upgradeButton;
 
-        VBox toolBar = new VBox(10, selectButton, roadButton, garageButton, stopButton, demolishButton);
+        VBox toolBar = new VBox(10, selectButton, roadButton, garageButton, stopButton, demolishButton, upgradeButton);
         toolBar.setPadding(new Insets(10));
         toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
 
@@ -732,6 +738,13 @@ public class MainApp extends Application {
                     return;
                 }
 
+                // Try to demolish bridge
+                if (bridgeManager.demolishBridge(x, y)) {
+                    mapView.refresh();
+                    infoPanel.setSuccess("Demolished bridge at " + x + "," + y);
+                    return;
+                }
+
                 if (gameMap.removeRoad(x, y)) {
                     mapView.refresh();
                     infoPanel.setSuccess("Removed road at " + x + "," + y);
@@ -807,6 +820,62 @@ public class MainApp extends Application {
                 }
                 infoPanel.setSuccess("Placed stop at " + x + "," + y
                     + " (-$" + (long) Math.ceil(actualStopCost) + ")");
+            }
+
+            if (currentTool == BuildTool.UPGRADE) {
+                mapView.setSelectedTile(x, y);
+
+                if (!bridgeManager.hasBridge(x, y)) {
+                    infoPanel.setError("No bridge at " + x + "," + y + " to upgrade");
+                    return;
+                }
+
+                BridgeTile bridge = (BridgeTile) gameMap.getTile(x, y);
+                BridgeType currentType = bridge.getBridgeType();
+                int spanLength = bridge.getSpanLength();
+                
+                if (!bridgeManager.canUpgradeBridge(x, y)) {
+                    infoPanel.setSuccess("Bridge at " + x + "," + y + " is fully upgraded to STEEL");
+                    return;
+                }
+
+                // Show upgrade dialog with span-aware cost
+                BridgeType nextType = bridgeManager.getNextBridgeType(currentType);
+                double upgradeCost = bridgeManager.calculateUpgradeCost(currentType, nextType, spanLength);
+
+                Alert upgradeDialog = new Alert(Alert.AlertType.CONFIRMATION);
+                upgradeDialog.setTitle("Upgrade Bridge");
+                upgradeDialog.setHeaderText("Upgrade Bridge at " + x + "," + y);
+                upgradeDialog.setContentText(
+                    "Current Level: " + currentType.getDisplayName() + "\n" +
+                    "Upgrade to: " + nextType.getDisplayName() + "\n" +
+                    "Bridge Span: " + spanLength + " tiles\n" +
+                    "Cost: $" + (long) upgradeCost + "\n\n" +
+                    "Your Balance: $" + (long) player.getMoney()
+                );
+
+                Optional<ButtonType> result = upgradeDialog.showAndWait();
+                if (result.isPresent() && result.get() == ButtonType.OK) {
+                    if (player.getMoney() < upgradeCost) {
+                        infoPanel.setError("Not enough money to upgrade. Cost: $" + (long) upgradeCost);
+                        return;
+                    }
+
+                    try {
+                        bridgeManager.upgradeBridge(x, y, player);
+                        mapView.refresh();
+                        refreshMoneyLabel.run();
+                        refreshEconomyPanel.run();
+                        checkBankruptcy.run();
+                        if (gameOver.get()) {
+                            return;
+                        }
+                        infoPanel.setSuccess("Upgraded bridge to " + nextType.getDisplayName() 
+                            + " (-$" + (long) upgradeCost + ")");
+                    } catch (IllegalArgumentException e) {
+                        infoPanel.setError("Cannot upgrade: " + e.getMessage());
+                    }
+                }
             }
         });
 
