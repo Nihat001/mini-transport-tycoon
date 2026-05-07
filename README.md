@@ -12,10 +12,10 @@ passengers, and manages company money.
 - Cities and industrial facilities with multi-tile footprints.
 - Terrain types: plain, forest, and water.
 - Road building with construction costs and placement restrictions.
-- River bridge building through the road tool where bridge placement is valid.
+- River bridge building through the road tool with three bridge types (Wood, Stone, Steel).
 - Garages for buying and storing vehicles.
 - Stops for route pickup and delivery points.
-- Vehicles: truck and bus.
+- Vehicles: truck and bus with multiple variants.
 - Route assignment from garage UI, including circular routes.
 - Continuous vehicle movement along road paths.
 - Goods and passenger loading, unloading, and delivery rewards.
@@ -26,13 +26,35 @@ passengers, and manages company money.
 - In-memory save/load during the current application session.
 - JUnit tests and a GitLab CI pipeline that runs Maven tests.
 
+## Implemented Milestone 4 Features
+
+- Vehicle variants with different speeds, capacities, and costs
+- Bridge types with different costs, speeds, and maximum distances
+- Steel production chain for economic depth
+
+## Bridge Types (M4-110)
+
+Three bridge types are available, each with different characteristics:
+
+| Bridge Type | Base Cost | Actual Cost | Speed | Max Distance |
+|-------------|-----------|-------------|-------|--------------|
+| Wooden      | 150 coins | 300 coins   | 0.9x  | 3 tiles      |
+| Stone       | 200 coins | 400 coins   | 1.0x  | 5 tiles      |
+| Steel       | 300 coins | 600 coins   | 1.1x  | 10 tiles     |
+
+**Note:** Actual cost = Base cost × 2.0 (bridge engineering multiplier)
+
+- **Wooden Bridges**: Budget option, slower crossing, limited range. Good for short crossings with tight budgets.
+- **Stone Bridges**: Balanced option, normal speed, medium range. Reliable choice for most situations.
+- **Steel Bridges**: Premium option, fastest crossing, longest range. Best for critical routes requiring speed.
+
+Construction costs are increased due to the complexity of bridge engineering. Speed modifiers affect vehicle crossing time. Maximum distance represents how far the bridge type can span (currently informational for future pathfinding optimization).
+
 ## Current Known Limitations
 
 - Save/load is currently in-memory only and does not survive restarting the application.
 - Corrupted disk save handling is planned for Milestone 4, together with real disk persistence.
 - Full persistence restore tests are planned for Milestone 4.
-- Advanced vehicle variants are limited: the current implemented vehicle types are truck and bus.
-- Bridge behavior is limited to the current river bridge implementation; advanced bridge types are planned or optional future work.
 - Some gameplay balancing, UI polish, and final demo stabilization remain for Milestone 4.
 
 ## Requirements
