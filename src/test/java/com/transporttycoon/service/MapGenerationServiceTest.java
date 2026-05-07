@@ -740,4 +740,127 @@ class MapGenerationServiceTest {
 
         return nearestCityName;
     }
+
+    /**
+     * Test M4-98: Verify that steel mills are generated on the map.
+     * This ensures the steel production chain is available for cities that demand steel.
+     */
+    @Test
+    void testSteelMillsAreGenerated() {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(50, 50);
+
+        // At least one steel mill should be generated
+        assertTrue(map.getFacilities().stream().anyMatch(facility -> facility.getName().contains(" Steel Mill")),
+                "Generated map should include at least one Steel Mill");
+
+        // Verify steel mills produce steel and consume coal
+        for (var facility : map.getFacilities()) {
+            if (facility.getName().contains(" Steel Mill")) {
+                assertTrue(facility.getProducedGoods().contains(GoodsType.STEEL),
+                        "Steel Mills should produce STEEL");
+                assertTrue(facility.getConsumedGoods().contains(GoodsType.COAL),
+                        "Steel Mills should consume COAL");
+            }
+        }
+    }
+
+    /**
+     * Test M4-98: Verify that all city demand types have corresponding production facilities.
+     * This ensures every demand type (passengers, food, consumer goods, steel) can be produced in the game.
+     */
+    @Test
+    void testAllCityDemandTypesCanBeProduced() {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(60, 60);
+
+        // Check each city's demand types and verify they can be produced
+        for (var city : map.getCities()) {
+            // Cities demand passengers - this is served by passengers only, no facility needed
+            if (city.getDemandFor(GoodsType.PASSENGERS) > 0) {
+                assertTrue(true, "Passengers are served by vehicles, not facilities");
+            }
+
+            // Cities demand food - must have farms
+            if (city.getDemandFor(GoodsType.FOOD) > 0) {
+                assertTrue(map.getFacilities().stream().anyMatch(f -> f.getProducedGoods().contains(GoodsType.FOOD)),
+                        "At least one facility should produce FOOD for cities");
+            }
+
+            // Cities demand consumer goods - must have factories
+            if (city.getDemandFor(GoodsType.CONSUMER_GOODS) > 0) {
+                assertTrue(map.getFacilities().stream().anyMatch(f -> f.getProducedGoods().contains(GoodsType.CONSUMER_GOODS)),
+                        "At least one facility should produce CONSUMER_GOODS for cities");
+            }
+
+            // Cities demand steel - must have steel mills
+            if (city.getDemandFor(GoodsType.STEEL) > 0) {
+                assertTrue(map.getFacilities().stream().anyMatch(f -> f.getProducedGoods().contains(GoodsType.STEEL)),
+                        "At least one facility should produce STEEL for cities");
+            }
+        }
+    }
+
+    /**
+     * Test M4-98: Verify the complete steel production chain.
+     * Coal is mined, transported to steel mills, and steel is produced for cities.
+     */
+    @Test
+    void testSteelProductionChainCompletes() {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(60, 60);
+
+        // Verify mines produce coal
+        boolean hasMines = map.getFacilities().stream()
+                .anyMatch(f -> f.getName().contains(" Mine") && f.getProducedGoods().contains(GoodsType.COAL));
+        assertTrue(hasMines, "Map should have at least one Mine that produces COAL");
+
+        // Verify steel mills exist
+        boolean hasSteelMills = map.getFacilities().stream()
+                .anyMatch(f -> f.getName().contains(" Steel Mill") && f.getProducedGoods().contains(GoodsType.STEEL));
+        assertTrue(hasSteelMills, "Map should have at least one Steel Mill that produces STEEL");
+
+        // Verify steel mills consume coal
+        boolean steelMillsConsumeCoal = map.getFacilities().stream()
+                .filter(f -> f.getName().contains(" Steel Mill"))
+                .allMatch(f -> f.getConsumedGoods().contains(GoodsType.COAL));
+        assertTrue(steelMillsConsumeCoal, "All Steel Mills should consume COAL");
+
+        // Verify at least one city demands steel
+        boolean anyCityDemandsSteels = map.getCities().stream()
+                .anyMatch(c -> c.getDemandFor(GoodsType.STEEL) > 0);
+        assertTrue(anyCityDemandsSteels, "At least one city should demand STEEL");
+    }
+
+    /**
+     * Test M4-98: Verify that normal gameplay scenarios are supported.
+     * Every produced good type from facilities should either be consumed by another facility or demanded by a city.
+     */
+    @Test
+    void testProducedGoodsHaveConsumers() {
+        MapGenerationService service = new MapGenerationService(new Random(42));
+        GameMap map = service.generateMap(60, 60);
+
+        // Collect all produced goods from facilities
+        Set<GoodsType> producedGoods = new HashSet<>();
+        Set<GoodsType> consumedByFacilities = new HashSet<>();
+        Set<GoodsType> demandedByCities = new HashSet<>();
+
+        for (var facility : map.getFacilities()) {
+            producedGoods.addAll(facility.getProducedGoods());
+            consumedByFacilities.addAll(facility.getConsumedGoods());
+        }
+
+        for (var city : map.getCities()) {
+            if (city.getDemandFor(GoodsType.FOOD) > 0) demandedByCities.add(GoodsType.FOOD);
+            if (city.getDemandFor(GoodsType.CONSUMER_GOODS) > 0) demandedByCities.add(GoodsType.CONSUMER_GOODS);
+            if (city.getDemandFor(GoodsType.STEEL) > 0) demandedByCities.add(GoodsType.STEEL);
+        }
+
+        // Each produced good should either be consumed by another facility or demanded by a city
+        for (GoodsType good : producedGoods) {
+            boolean hasConsumer = consumedByFacilities.contains(good) || demandedByCities.contains(good);
+            assertTrue(hasConsumer, good + " is produced but has no consumer (facility or city)");
+        }
+    }
 }

@@ -800,6 +800,7 @@ public class MapGenerationService {
         Object[][] facilityConfigs = {
             {"Mine", 2, 2, GoodsType.COAL, null},
             {"Farm", 2, 2, GoodsType.FOOD, null},
+            {"Steel Mill", 2, 2, GoodsType.STEEL, GoodsType.COAL},
             {"Factory", 2, 2, GoodsType.CONSUMER_GOODS, GoodsType.COAL}
         };
         
