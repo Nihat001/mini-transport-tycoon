@@ -11,6 +11,7 @@ import java.util.List;
 public abstract class Vehicle {
     private String id;
     private VehicleType type;
+    private VehicleVariant variant;
     private double speed;
     private int capacity;
     private int currentLoad;
@@ -64,8 +65,26 @@ public abstract class Vehicle {
      */
     public Vehicle(String id, VehicleType type, double speed, int capacity,
                    double maintenanceCost, double x, double y) {
+        this(id, type, speed, capacity, maintenanceCost, x, y, null);
+    }
+
+    /**
+     * Initialize a new vehicle with its properties and variant.
+     *
+     * @param id unique identifier for the vehicle
+     * @param type the type of vehicle (Truck, Bus)
+     * @param speed movement speed in tiles per second
+     * @param capacity max cargo/passenger capacity
+     * @param maintenanceCost cost per time unit for maintenance
+     * @param x initial X position on map
+     * @param y initial Y position on map
+     * @param variant the vehicle variant (e.g., Express Truck, Luxury Bus), may be null
+     */
+    public Vehicle(String id, VehicleType type, double speed, int capacity,
+                   double maintenanceCost, double x, double y, VehicleVariant variant) {
         this.id = id;
         this.type = type;
+        this.variant = variant;
         this.speed = speed;
         this.capacity = capacity;
         this.maintenanceCost = maintenanceCost;
@@ -101,6 +120,15 @@ public abstract class Vehicle {
      */
     public VehicleType getType() {
         return type;
+    }
+
+    /**
+     * Get the variant of this vehicle, if any.
+     *
+     * @return the vehicle variant, or null if no specific variant
+     */
+    public VehicleVariant getVariant() {
+        return variant;
     }
 
     /**
