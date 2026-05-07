@@ -24,6 +24,20 @@ public class Bus extends Vehicle {
     }
 
     /**
+     * Create a new bus of a specific variant at the given position.
+     *
+     * @param id unique identifier for this bus
+     * @param variant the vehicle variant (e.g., Standard Bus, Luxury Bus)
+     * @param x initial X position on the map
+     * @param y initial Y position on the map
+     */
+    public Bus(String id, VehicleVariant variant, double x, double y) {
+        super(id, VehicleType.BUS, variant.getSpeed(), variant.getCapacity(),
+                variant.getMaintenanceCost(), x, y, variant);
+        this.passengerCount = 0;
+    }
+
+    /**
      * Record passengers that have been transported.
      *
      * @param count number of passengers transported

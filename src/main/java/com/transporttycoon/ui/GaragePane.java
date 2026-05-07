@@ -14,6 +14,7 @@ import com.transporttycoon.model.vehicle.Bus;
 import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.Vehicle;
 import com.transporttycoon.model.vehicle.VehicleType;
+import com.transporttycoon.model.vehicle.VehicleVariant;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.collections.FXCollections;
@@ -195,15 +196,37 @@ public class GaragePane extends VBox {
     // -------------------------------------------------------------------------
 
     private VBox buildPurchaseBox() {
-        Button buyTruck = new Button("Buy Truck ($" + (int) VehicleType.TRUCK.getPurchaseCost() + ")");
-        buyTruck.setOnAction(e -> buyVehicle(VehicleType.TRUCK));
+        // Create separate sections for trucks and buses
+        VBox trucksSection = buildVehicleVariantSection("Truck Variants", VehicleVariant.getTruckVariants());
+        VBox busesSection = buildVehicleVariantSection("Bus Variants", VehicleVariant.getBusVariants());
 
-        Button buyBus = new Button("Buy Bus ($" + (int) VehicleType.BUS.getPurchaseCost() + ")");
-        buyBus.setOnAction(e -> buyVehicle(VehicleType.BUS));
-
-        VBox box = new VBox(6, buyTruck, buyBus);
+        VBox box = new VBox(8, trucksSection, busesSection);
         box.setStyle("-fx-background-color: #f0f0f0; -fx-border-color: #aaa; -fx-padding: 8;");
         return box;
+    }
+
+    private VBox buildVehicleVariantSection(String title, VehicleVariant[] variants) {
+        Label titleLabel = new Label(title);
+        titleLabel.setStyle("-fx-font-weight: bold;");
+
+        VBox variantsBox = new VBox(4);
+        for (VehicleVariant variant : variants) {
+            HBox variantRow = new HBox(6);
+            Label variantLabel = new Label(variant.getDisplayName() + 
+                    " - Speed: " + variant.getSpeed() + 
+                    ", Capacity: " + variant.getCapacity() +
+                    " ($" + (int) variant.getPurchaseCost() + ")");
+            variantLabel.setStyle("-fx-font-size: 11px;");
+            
+            Button buyBtn = new Button("Buy");
+            buyBtn.setPrefWidth(60);
+            buyBtn.setOnAction(e -> buyVehicle(variant));
+            
+            variantRow.getChildren().addAll(variantLabel, buyBtn);
+            variantsBox.getChildren().add(variantRow);
+        }
+
+        return new VBox(4, titleLabel, variantsBox);
     }
 
     private void togglePurchaseBox() {
@@ -212,25 +235,25 @@ public class GaragePane extends VBox {
         purchaseBox.setManaged(show);
     }
 
-    private void buyVehicle(VehicleType type) {
+    private void buyVehicle(VehicleVariant variant) {
         if (!garage.canAcceptVehicle()) {
             messageLabel.setText("Garage is full!");
             return;
         }
-        double cost = type.getPurchaseCost();
+        double cost = variant.getPurchaseCost();
         if (player.getMoney() < cost) {
             messageLabel.setText("Not enough money. Need $" + (int) cost
                     + ", have $" + (int) player.getMoney() + ".");
             return;
         }
-        String id = type.name() + "-" + (System.currentTimeMillis() % 100000);
+        String id = variant.getCategory().name() + "-" + (System.currentTimeMillis() % 100000);
         // Place vehicle at tile centre (+0.5) so movement starts correctly
-        Vehicle vehicle = type == VehicleType.TRUCK
-                ? new Truck(id, garage.getX() + 0.5, garage.getY() + 0.5)
-                : new Bus(id, garage.getX() + 0.5, garage.getY() + 0.5);
+        Vehicle vehicle = variant.getCategory() == VehicleType.TRUCK
+                ? new Truck(id, variant, garage.getX() + 0.5, garage.getY() + 0.5)
+                : new Bus(id, variant, garage.getX() + 0.5, garage.getY() + 0.5);
         garage.addVehicle(vehicle);
         player.spendMoney(cost);
-        messageLabel.setText(type.getDisplayName() + " purchased for $" + (int) cost + ".");
+        messageLabel.setText(variant.getDisplayName() + " purchased for $" + (int) cost + ".");
         refreshVehicleList();
         updateCapacityLabel();
         if (onChanged != null) onChanged.run();

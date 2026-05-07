@@ -24,6 +24,20 @@ public class Truck extends Vehicle {
     }
 
     /**
+     * Create a new truck of a specific variant at the given position.
+     *
+     * @param id unique identifier for this truck
+     * @param variant the vehicle variant (e.g., Basic Truck, Express Truck)
+     * @param x initial X position on the map
+     * @param y initial Y position on the map
+     */
+    public Truck(String id, VehicleVariant variant, double x, double y) {
+        super(id, VehicleType.TRUCK, variant.getSpeed(), variant.getCapacity(),
+                variant.getMaintenanceCost(), x, y, variant);
+        this.trips = 0;
+    }
+
+    /**
      * Record completion of a delivery trip.
      */
     public void trip() {
