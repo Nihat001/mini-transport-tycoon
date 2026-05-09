@@ -1,6 +1,9 @@
 package com.transporttycoon;
 
+import java.io.Serializable;
 import java.util.ArrayList;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -45,8 +48,12 @@ import com.transporttycoon.model.vehicle.VehicleType;
 import com.transporttycoon.service.ConstructionCostManager;
 import com.transporttycoon.service.DeliveryIncomeCalculator;
 import com.transporttycoon.service.MapGenerationService;
+import com.transporttycoon.service.SaveGamePersistence;
+import com.transporttycoon.service.SaveGamePersistence.SaveEntry;
+import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.LoadGameDialog;
+import com.transporttycoon.ui.LoadGameDialog.SaveListItem;
 import com.transporttycoon.ui.MainMenuView;
 import com.transporttycoon.ui.MapView;
 import com.transporttycoon.ui.Minimap;
@@ -67,7 +74,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
-import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
@@ -127,12 +133,14 @@ public class MainApp extends Application {
 
     private BuildTool currentTool = BuildTool.SELECT;
     private static final long SIMULATION_UI_REFRESH_INTERVAL_NANOS = 66_000_000L;
+    private static final DateTimeFormatter SAVE_TIME_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
 
     private boolean simulationRunning = false;
     private ObjectInfoPanel infoPanel;
     private SimulationEngine activeSimulationEngine;
     private final MapGenerationService mapGenerationService = new MapGenerationService();
-    private final Map<String, SavedGameState> namedSaves = new HashMap<>();
+    private final SaveGamePersistence saveGamePersistence = SaveGamePersistence.defaultDatabase();
 
     /**
      * JavaFX application entry point.
@@ -164,23 +172,7 @@ public class MainApp extends Application {
                     stage.setScene(gameScene);
                     stage.setTitle("Mini Transport Tycoon - Game");
                 },
-                () -> {
-                    Optional<String> saveName = promptSaveName(stage, "Load Game", "Enter save name to load:");
-                    if (saveName.isEmpty()) {
-                        return;
-                    }
-
-                    SavedGameState state = namedSaves.get(saveName.get());
-                    if (state == null) {
-                        showAlert(stage, Alert.AlertType.WARNING, "Load Game", "Save not found",
-                                "No save exists with name: " + saveName.get());
-                        return;
-                    }
-
-                    Scene gameScene = createGameScene(stage, state, state.width(), state.height());
-                    stage.setScene(gameScene);
-                    stage.setTitle("Mini Transport Tycoon - Game");
-                },
+                () -> showLoadGameDialog(stage),
                 stage::close
         );
 
@@ -304,6 +296,10 @@ public class MainApp extends Application {
                         "Vehicle cannot reach its destination",
                         msg)));
         SimulationSpeedController speedController = new SimulationSpeedController();
+        if (initialState != null) {
+            speedController.setSpeedMultiplier(normalizeSimulationSpeed(initialState.simulationSpeedMultiplier()));
+            simulationRunning = initialState.simulationRunning();
+        }
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, () -> {});
         DemandUpdater demandUpdater = new DemandUpdater(gameMap::getCities);
 
@@ -332,7 +328,11 @@ public class MainApp extends Application {
         speed1xButton.setToggleGroup(speedGroup);
         speed2xButton.setToggleGroup(speedGroup);
         speed4xButton.setToggleGroup(speedGroup);
-        speed1xButton.setSelected(true);
+        switch (speedController.getSpeedMultiplier()) {
+            case 2 -> speed2xButton.setSelected(true);
+            case 4 -> speed4xButton.setSelected(true);
+            default -> speed1xButton.setSelected(true);
+        }
         HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
         Button[] buildButtons = new Button[6];
 
@@ -432,28 +432,22 @@ public class MainApp extends Application {
         };
 
         saveMenuItem.setOnAction(e -> {
-            SaveGameDialog saveDialog = new SaveGameDialog(stage, new ArrayList<>(namedSaves.keySet()), saveName -> {
-                namedSaves.put(saveName, captureGameState(gameMap, player));
-                infoPanel.setError("");
-                infoPanel.setStatus("Saved game: " + saveName);
+            SaveGameDialog saveDialog = new SaveGameDialog(stage, loadExistingSaveNames(stage), saveName -> {
+                try {
+                    saveGamePersistence.save(
+                            saveName,
+                            captureGameState(gameMap, player, simulationRunning, speedController.getSpeedMultiplier()));
+                    infoPanel.setError("");
+                    infoPanel.setStatus("Saved game: " + saveName);
+                } catch (SaveGameException ex) {
+                    infoPanel.setError("Could not save game: " + ex.getMessage());
+                    showAlert(stage, Alert.AlertType.ERROR, "Save Game", "Save failed", ex.getMessage());
+                }
             });
             saveDialog.showAndWait();
         });
 
-        loadMenuItem.setOnAction(e -> {
-            LoadGameDialog loadDialog = new LoadGameDialog(stage, new ArrayList<>(namedSaves.keySet()), selectedSave -> {
-                SavedGameState state = namedSaves.get(selectedSave);
-                if (state == null) {
-                    infoPanel.setError("No save exists with name: " + selectedSave);
-                    return;
-                }
-
-                Scene loadedScene = createGameScene(stage, state, state.width(), state.height());
-                stage.setScene(loadedScene);
-                stage.setTitle("Mini Transport Tycoon - Game");
-            });
-            loadDialog.showAndWait();
-        });
+        loadMenuItem.setOnAction(e -> showLoadGameDialog(stage));
 
         exitMenuItem.setOnAction(e -> {
             stopActiveSimulationEngine();
@@ -519,6 +513,7 @@ public class MainApp extends Application {
             }
         });
         refreshSpeedButtonStyles.run();
+        refreshSimulationDisplay.run();
 
         Label hint = new Label("Click a garage on the map (Select Tool) to open it.");
         hint.setStyle("-fx-font-style: italic; -fx-text-fill: #555;");
@@ -983,24 +978,68 @@ public class MainApp extends Application {
         return scene;
     }
 
-    private Optional<String> promptSaveName(Stage stage, String title, String headerText) {
-        TextInputDialog dialog = new TextInputDialog();
-        dialog.initOwner(stage);
-        dialog.setTitle(title);
-        dialog.setHeaderText(headerText);
-        dialog.setContentText("Save name:");
-
-        Optional<String> result = dialog.showAndWait();
-        if (result.isEmpty()) {
-            return Optional.empty();
+    private void showLoadGameDialog(Stage stage) {
+        List<SaveEntry> saves;
+        try {
+            saves = saveGamePersistence.listSaves();
+        } catch (SaveGameException e) {
+            showAlert(stage, Alert.AlertType.ERROR, "Load Game", "Could not read saved games", e.getMessage());
+            return;
         }
 
-        String saveName = result.get().trim();
-        if (saveName.isEmpty()) {
-            showAlert(stage, Alert.AlertType.WARNING, title, "Invalid save name", "Save name cannot be empty.");
-            return Optional.empty();
+        LoadGameDialog loadDialog = new LoadGameDialog(stage, createLoadDialogItems(saves), selectedSave -> {
+            try {
+                SavedGameState state = saveGamePersistence.loadById(selectedSave.id());
+                Scene loadedScene = createGameScene(stage, state, state.width(), state.height());
+                stage.setScene(loadedScene);
+                stage.setTitle("Mini Transport Tycoon - Game");
+            } catch (SaveGameException e) {
+                showAlert(stage, Alert.AlertType.ERROR, "Load Game", "Could not load save", e.getMessage());
+            }
+        }, true);
+        loadDialog.showAndWait();
+    }
+
+    private List<String> loadExistingSaveNames(Stage stage) {
+        try {
+            return saveGamePersistence.listSaves().stream()
+                    .map(SaveEntry::saveName)
+                    .toList();
+        } catch (SaveGameException e) {
+            showAlert(stage, Alert.AlertType.ERROR, "Save Game", "Could not read existing saves", e.getMessage());
+            return List.of();
         }
-        return Optional.of(saveName);
+    }
+
+    private List<SaveListItem> createLoadDialogItems(List<SaveEntry> saves) {
+        return saves.stream()
+                .map(save -> new SaveListItem(
+                        save.id(),
+                        save.saveName(),
+                        save.loadable(),
+                        save.problem(),
+                        save.status().getDisplayName(),
+                        formatSaveDisplayText(save)))
+                .toList();
+    }
+
+    private String formatSaveDisplayText(SaveEntry save) {
+        String timestamp = save.lastModified() != null
+                ? SAVE_TIME_FORMATTER.format(save.lastModified())
+                : "Unknown time";
+        if (save.loadable()) {
+            return save.saveName() + "\nUpdated: " + timestamp;
+        }
+        return save.saveName() + "\nStatus: " + save.status().getDisplayName()
+                + "    Updated: " + timestamp;
+    }
+
+    private int normalizeSimulationSpeed(int speedMultiplier) {
+        return switch (speedMultiplier) {
+            case 2 -> 2;
+            case 4 -> 4;
+            default -> 1;
+        };
     }
 
     private Optional<MapSizePreset> promptMapSize(Stage stage) {
@@ -1077,37 +1116,41 @@ public class MainApp extends Application {
         return false;
     }
 
-    private SavedGameState captureGameState(GameMap gameMap, Player player) {
+    private SavedGameState captureGameState(
+            GameMap gameMap,
+            Player player,
+            boolean simulationRunning,
+            int simulationSpeedMultiplier) {
         int width = gameMap.getWidth();
         int height = gameMap.getHeight();
 
-        TileType[][] tileTypes = new TileType[height][width];
+        TileState[][] tiles = new TileState[height][width];
         boolean[][] roads = new boolean[height][width];
 
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 Tile tile = gameMap.getTile(x, y);
-                tileTypes[y][x] = tile != null ? tile.getTileType() : TileType.PLAIN;
+                tiles[y][x] = captureTileState(tile);
                 roads[y][x] = gameMap.hasRoad(x, y);
             }
         }
 
+        List<StopState> stopStates = new ArrayList<>();
+        for (Stop stop : gameMap.getStops()) {
+            stopStates.add(captureStopState(stop));
+        }
+
         List<RouteState> routeStates = new ArrayList<>();
         for (Route route : gameMap.getRoutes()) {
-            List<StopState> stopStates = new ArrayList<>();
+            List<StopState> routeStopStates = new ArrayList<>();
             for (Stop stop : route.getStops()) {
-                stopStates.add(new StopState(
-                        stop.getId(),
-                        stop.getName(),
-                        stop.getPositionX(),
-                        stop.getPositionY(),
-                        stop.getType()));
+                routeStopStates.add(captureStopState(stop));
             }
             routeStates.add(new RouteState(
                     route.getId(),
                     route.getName(),
                     route.isCircular(),
-                    stopStates));
+                    routeStopStates));
         }
 
         List<GarageState> garageStates = new ArrayList<>();
@@ -1198,13 +1241,41 @@ public class MainApp extends Application {
         return new SavedGameState(
                 width,
                 height,
-                tileTypes,
+                tiles,
                 roads,
+                stopStates,
                 garageStates,
                 cityStates,
                 facilityStates,
                 routeStates,
-                player.getMoney());
+                player.getMoney(),
+                simulationRunning,
+                normalizeSimulationSpeed(simulationSpeedMultiplier));
+    }
+
+    private TileState captureTileState(Tile tile) {
+        if (tile instanceof BridgeTile bridgeTile) {
+            WaterTile originalWaterTile = bridgeTile.getOriginalWaterTile();
+            return new TileState(
+                    TileType.BRIDGE,
+                    false,
+                    bridgeTile.getBridgeType(),
+                    bridgeTile.getSpanLength(),
+                    originalWaterTile != null && originalWaterTile.isRiver());
+        }
+        if (tile instanceof WaterTile waterTile) {
+            return new TileState(TileType.WATER, waterTile.isRiver(), null, 1, false);
+        }
+        return new TileState(tile != null ? tile.getTileType() : TileType.PLAIN, false, null, 1, false);
+    }
+
+    private StopState captureStopState(Stop stop) {
+        return new StopState(
+                stop.getId(),
+                stop.getName(),
+                stop.getPositionX(),
+                stop.getPositionY(),
+                stop.getType());
     }
 
     private GameMap restoreGameMap(SavedGameState state) {
@@ -1212,7 +1283,7 @@ public class MainApp extends Application {
 
         for (int y = 0; y < state.height(); y++) {
             for (int x = 0; x < state.width(); x++) {
-                map.setTile(x, y, createTileForType(state.tileTypes()[y][x], x, y));
+                map.setTile(x, y, createTileFromState(state.tiles()[y][x], x, y));
             }
         }
 
@@ -1231,9 +1302,17 @@ public class MainApp extends Application {
         for (FacilityState facilityState : state.facilities()) {
             map.addFacility(createFacilityFromState(facilityState));
         }
+
+        Map<String, Stop> stopById = new HashMap<>();
+        for (StopState stopState : state.stops()) {
+            Stop stop = createStopFromState(stopState);
+            map.addStop(stop);
+            stopById.put(stop.getId(), stop);
+        }
+
         Map<String, Route> routeById = new HashMap<>();
         for (RouteState routeState : state.routes()) {
-            Route route = createRouteFromState(routeState);
+            Route route = createRouteFromState(routeState, stopById);
             map.addRoute(route);
             routeById.put(route.getId(), route);
         }
@@ -1314,10 +1393,11 @@ public class MainApp extends Application {
         return facility;
     }
 
-    private Route createRouteFromState(RouteState state) {
+    private Route createRouteFromState(RouteState state, Map<String, Stop> stopById) {
         Route route = new Route(state.id(), state.name(), state.isCircular());
         for (StopState stopState : state.stops()) {
-            route.addStop(createStopFromState(stopState));
+            Stop stop = stopById.get(stopState.id());
+            route.addStop(stop != null ? stop : createStopFromState(stopState));
         }
         return route;
     }
@@ -1326,16 +1406,26 @@ public class MainApp extends Application {
         return new Stop(state.id(), state.name(), state.positionX(), state.positionY(), state.type());
     }
 
-    private Tile createTileForType(TileType tileType, int x, int y) {
-        if (tileType == null) {
+    private Tile createTileFromState(TileState tileState, int x, int y) {
+        if (tileState == null || tileState.tileType() == null) {
             return new PlainTile(x, y);
         }
 
-        return switch (tileType) {
+        return switch (tileState.tileType()) {
             case PLAIN -> new PlainTile(x, y);
             case FOREST -> new ForestTile(x, y);
-            case WATER -> new WaterTile(x, y);
-            case BRIDGE -> new BridgeTile(x, y);
+            case WATER -> {
+                WaterTile waterTile = new WaterTile(x, y);
+                waterTile.setIsRiver(tileState.waterRiver());
+                yield waterTile;
+            }
+            case BRIDGE -> {
+                WaterTile originalWaterTile = new WaterTile(x, y);
+                originalWaterTile.setIsRiver(tileState.bridgeOriginalWaterRiver());
+                BridgeType bridgeType = tileState.bridgeType() != null ? tileState.bridgeType() : BridgeType.STONE;
+                int spanLength = Math.max(1, tileState.bridgeSpanLength());
+                yield new BridgeTile(x, y, bridgeType, originalWaterTile, spanLength);
+            }
         };
     }
 
@@ -1398,20 +1488,34 @@ public class MainApp extends Application {
         launch();
     }
 
-        private record SavedGameState(
+        public static record SavedGameState(
             int width,
             int height,
-            TileType[][] tileTypes,
+            TileState[][] tiles,
             boolean[][] roads,
+            List<StopState> stops,
             List<GarageState> garages,
             List<CityState> cities,
             List<FacilityState> facilities,
             List<RouteState> routes,
-            double playerMoney
-        ) {
+            double playerMoney,
+            boolean simulationRunning,
+            int simulationSpeedMultiplier
+        ) implements Serializable {
+            private static final long serialVersionUID = 1L;
         }
 
-        private record CityState(
+        public static record TileState(
+            TileType tileType,
+            boolean waterRiver,
+            BridgeType bridgeType,
+            int bridgeSpanLength,
+            boolean bridgeOriginalWaterRiver
+        ) implements Serializable {
+            private static final long serialVersionUID = 1L;
+        }
+
+        public static record CityState(
             int startX,
             int startY,
             int width,
@@ -1420,10 +1524,11 @@ public class MainApp extends Application {
             Map<GoodsType, Integer> demandProfile,
             Map<GoodsType, Integer> maxDemandProfile,
             Map<GoodsType, Double> demandIncreaseRatePerSecond
-        ) {
+        ) implements Serializable {
+            private static final long serialVersionUID = 1L;
         }
 
-        private record FacilityState(
+        public static record FacilityState(
             int startX,
             int startY,
             int width,
@@ -1436,35 +1541,40 @@ public class MainApp extends Application {
             Map<GoodsType, Double> productionRatePerSecond,
             Map<GoodsType, Double> consumptionRatePerSecond,
             Map<GoodsType, Integer> totalConsumedGoods
-        ) {
+        ) implements Serializable {
+            private static final long serialVersionUID = 1L;
         }
-        private record RouteState(
+
+        public static record RouteState(
             String id,
             String name,
             boolean isCircular,
             List<StopState> stops
-        ) {
+        ) implements Serializable {
+            private static final long serialVersionUID = 1L;
         }
 
-        private record StopState(
+        public static record StopState(
             String id,
             String name,
             double positionX,
             double positionY,
             StopType type
-        ) {
+        ) implements Serializable {
+            private static final long serialVersionUID = 1L;
         }
 
-        private record GarageState(
+        public static record GarageState(
             String name,
             int x,
             int y,
             int capacity,
             List<VehicleState> vehicles
-        ) {
+        ) implements Serializable {
+            private static final long serialVersionUID = 1L;
         }
 
-        private record VehicleState(
+        public static record VehicleState(
             String id,
             VehicleType type,
             double positionX,
@@ -1479,6 +1589,7 @@ public class MainApp extends Application {
             double homeGarageX,
             double homeGarageY,
             boolean returningToGarage
-        ) {
+        ) implements Serializable {
+            private static final long serialVersionUID = 1L;
         }
 }

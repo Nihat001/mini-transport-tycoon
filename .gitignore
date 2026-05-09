@@ -1,6 +1,13 @@
 target/
 *.class
 *.log
+saves/
+*.ttsave
+.mini-transport-tycoon/
+.env
+*.local.sql
+*.sql.gz
+*.dump
 .idea/
 .vscode/
 *.iml

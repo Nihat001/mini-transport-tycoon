@@ -32,7 +32,7 @@ import javafx.stage.Stage;
  */
 public class LoadGameDialog extends Stage {
 
-    private final ListView<String> savesList;
+    private final ListView<SaveListItem> savesList;
     private final Label messageLabel;
     private String selectedSaveName;
 
@@ -46,6 +46,26 @@ public class LoadGameDialog extends Stage {
     public LoadGameDialog(Stage owner,
                          List<String> availableSaveNames,
                          Consumer<String> onLoadConfirmed) {
+        this(
+                owner,
+                availableSaveNames.stream()
+                        .map(saveName -> new SaveListItem(saveName, saveName, true, ""))
+                        .toList(),
+                item -> onLoadConfirmed.accept(item.id()),
+                true);
+    }
+
+    /**
+     * Creates a load game dialog with detailed save metadata.
+     *
+     * @param owner           parent window owner
+     * @param availableSaves  list of available saved game entries
+     * @param onLoadConfirmed callback invoked with the selected entry
+     */
+    public LoadGameDialog(Stage owner,
+                         java.util.Collection<SaveListItem> availableSaves,
+                         Consumer<SaveListItem> onLoadConfirmed,
+                         boolean detailedItems) {
         if (owner == null || onLoadConfirmed == null) {
             throw new IllegalArgumentException("Owner and callback cannot be null");
         }
@@ -68,20 +88,27 @@ public class LoadGameDialog extends Stage {
 
         // Available saves list
         savesList = new ListView<>();
-        savesList.getItems().addAll(availableSaveNames);
+        savesList.getItems().addAll(availableSaves);
         savesList.setPrefHeight(250);
+        savesList.setPlaceholder(new Label("No saved games found."));
 
         // Status/message label (initialize early so it can be used in event handlers)
         messageLabel = new Label();
         messageLabel.setWrapText(true);
         messageLabel.setStyle("-fx-font-size: 11px;");
+        if (availableSaves == null || availableSaves.isEmpty()) {
+            messageLabel.setText("No saved games found.");
+        } else if (availableSaves.stream().noneMatch(SaveListItem::loadable)) {
+            messageLabel.setText("No valid saved games found.");
+        }
 
-        // Cache the selected save when user clicks
-        savesList.setOnMouseClicked(event -> {
-            String selected = savesList.getSelectionModel().getSelectedItem();
+        // Cache the selected save when user clicks or changes selection with the keyboard.
+        savesList.getSelectionModel().selectedItemProperty().addListener((obs, oldValue, selected) -> {
             if (selected != null) {
-                selectedSaveName = selected;
-                messageLabel.setText("Selected: " + selected);
+                selectedSaveName = selected.id();
+                messageLabel.setText(selected.loadable()
+                        ? "Selected: " + selected.saveName()
+                        : selected.statusLabel() + ": " + selected.problem());
             }
         });
 
@@ -90,15 +117,23 @@ public class LoadGameDialog extends Stage {
         loadButton.setPrefWidth(100);
         Button cancelButton = new Button("Cancel");
         cancelButton.setPrefWidth(100);
+        loadButton.setDisable(true);
+        savesList.getSelectionModel().selectedItemProperty().addListener((obs, oldValue, selected) ->
+                loadButton.setDisable(selected == null || !selected.loadable()));
 
         loadButton.setOnAction(event -> {
-            if (selectedSaveName == null || selectedSaveName.isEmpty()) {
+            SaveListItem selected = savesList.getSelectionModel().getSelectedItem();
+            if (selected == null || selectedSaveName == null || selectedSaveName.isEmpty()) {
                 messageLabel.setText("Please select a save to load.");
+                return;
+            }
+            if (!selected.loadable()) {
+                messageLabel.setText(selected.statusLabel() + ": " + selected.problem());
                 return;
             }
 
             // Invoke callback with confirmed save name
-            onLoadConfirmed.accept(selectedSaveName);
+            onLoadConfirmed.accept(selected);
             close();
         });
 
@@ -132,5 +167,26 @@ public class LoadGameDialog extends Stage {
      */
     public String getSelectedSaveName() {
         return selectedSaveName;
+    }
+
+    /**
+     * UI-only representation of a loadable save row.
+     */
+    public record SaveListItem(
+            String id,
+            String saveName,
+            boolean loadable,
+            String problem,
+            String statusLabel,
+            String displayText
+    ) {
+        public SaveListItem(String id, String saveName, boolean loadable, String problem) {
+            this(id, saveName, loadable, problem, loadable ? "Ready" : "Unreadable", saveName);
+        }
+
+        @Override
+        public String toString() {
+            return displayText;
+        }
     }
 }
