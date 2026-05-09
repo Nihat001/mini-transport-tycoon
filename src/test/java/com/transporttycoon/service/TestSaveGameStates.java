@@ -5,10 +5,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.transporttycoon.MainApp;
 import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.road.BridgeType;
 import com.transporttycoon.model.route.StopType;
+import com.transporttycoon.model.save.CityState;
+import com.transporttycoon.model.save.FacilityState;
+import com.transporttycoon.model.save.GarageState;
+import com.transporttycoon.model.save.RouteState;
+import com.transporttycoon.model.save.SavedGameState;
+import com.transporttycoon.model.save.StopState;
+import com.transporttycoon.model.save.TileState;
+import com.transporttycoon.model.save.VehicleState;
 import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.model.vehicle.VehicleStatus;
 import com.transporttycoon.model.vehicle.VehicleType;
@@ -17,17 +24,17 @@ final class TestSaveGameStates {
     private TestSaveGameStates() {
     }
 
-    static MainApp.SavedGameState richState() {
-        MainApp.TileState[][] tiles = new MainApp.TileState[][] {
+    static SavedGameState richState() {
+        TileState[][] tiles = new TileState[][] {
                 {
                         tile(TileType.PLAIN),
-                        new MainApp.TileState(TileType.WATER, true, null, 1, false),
+                        new TileState(TileType.WATER, true, null, 1, false),
                         tile(TileType.FOREST),
                         tile(TileType.PLAIN)
                 },
                 {
                         tile(TileType.PLAIN),
-                        new MainApp.TileState(TileType.BRIDGE, false, BridgeType.STEEL, 3, true),
+                        new TileState(TileType.BRIDGE, false, BridgeType.STEEL, 3, true),
                         tile(TileType.PLAIN),
                         tile(TileType.FOREST)
                 },
@@ -44,14 +51,14 @@ final class TestSaveGameStates {
                 { false, false, true, true }
         };
 
-        MainApp.StopState factoryStop = new MainApp.StopState("stop-factory", "Factory Stop", 1.0, 1.0, StopType.SUPPLY);
-        MainApp.StopState cityStop = new MainApp.StopState("stop-city", "City Stop", 3.0, 2.0, StopType.DEMAND);
-        MainApp.RouteState route = new MainApp.RouteState(
+        StopState factoryStop = new StopState("stop-factory", "Factory Stop", 1.0, 1.0, StopType.SUPPLY);
+        StopState cityStop = new StopState("stop-city", "City Stop", 3.0, 2.0, StopType.DEMAND);
+        RouteState route = new RouteState(
                 "route-1",
                 "Factory to City",
                 true,
                 List.of(factoryStop, cityStop));
-        MainApp.VehicleState vehicle = new MainApp.VehicleState(
+        VehicleState vehicle = new VehicleState(
                 "vehicle-1",
                 VehicleType.TRUCK,
                 1.5,
@@ -66,14 +73,14 @@ final class TestSaveGameStates {
                 0.0,
                 0.0,
                 false);
-        MainApp.GarageState garage = new MainApp.GarageState(
+        GarageState garage = new GarageState(
                 "Main Garage",
                 0,
                 0,
                 5,
                 List.of(vehicle));
 
-        MainApp.CityState city = new MainApp.CityState(
+        CityState city = new CityState(
                 2,
                 1,
                 2,
@@ -83,7 +90,7 @@ final class TestSaveGameStates {
                 intMap(GoodsType.PASSENGERS, 200, GoodsType.STEEL, 60),
                 doubleMap(GoodsType.PASSENGERS, 1.5, GoodsType.STEEL, 0.25));
 
-        MainApp.FacilityState facility = new MainApp.FacilityState(
+        FacilityState facility = new FacilityState(
                 0,
                 1,
                 2,
@@ -97,7 +104,7 @@ final class TestSaveGameStates {
                 doubleMap(GoodsType.COAL, 0.5, GoodsType.CONSUMER_GOODS, 0.5),
                 intMap(GoodsType.COAL, 25, GoodsType.CONSUMER_GOODS, 30));
 
-        return new MainApp.SavedGameState(
+        return new SavedGameState(
                 4,
                 3,
                 tiles,
@@ -112,11 +119,11 @@ final class TestSaveGameStates {
                 4);
     }
 
-    static MainApp.SavedGameState minimalState() {
-        return new MainApp.SavedGameState(
+    static SavedGameState minimalState() {
+        return new SavedGameState(
                 1,
                 1,
-                new MainApp.TileState[][] { { tile(TileType.PLAIN) } },
+                new TileState[][] { { tile(TileType.PLAIN) } },
                 new boolean[][] { { false } },
                 List.of(),
                 List.of(),
@@ -128,8 +135,8 @@ final class TestSaveGameStates {
                 1);
     }
 
-    private static MainApp.TileState tile(TileType type) {
-        return new MainApp.TileState(type, false, null, 1, false);
+    private static TileState tile(TileType type) {
+        return new TileState(type, false, null, 1, false);
     }
 
     private static Map<GoodsType, Integer> intMap(GoodsType key, int value) {

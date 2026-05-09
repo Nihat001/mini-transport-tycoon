@@ -11,9 +11,12 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.transporttycoon.MainApp;
 import com.transporttycoon.model.road.BridgeType;
 import com.transporttycoon.model.route.StopType;
+import com.transporttycoon.model.save.RouteState;
+import com.transporttycoon.model.save.SavedGameState;
+import com.transporttycoon.model.save.StopState;
+import com.transporttycoon.model.save.TileState;
 import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.service.SaveGamePersistence.SaveEntry;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
@@ -27,7 +30,7 @@ class SaveGamePersistenceTest {
         SaveGamePersistence persistence = new SaveGamePersistence(repository);
 
         SaveEntry entry = persistence.save("Persistent Save", sampleState());
-        MainApp.SavedGameState loaded = persistence.load(entry);
+        SavedGameState loaded = persistence.load(entry);
 
         assertTrue(entry.loadable());
         assertEquals("Persistent Save", entry.saveName());
@@ -44,10 +47,10 @@ class SaveGamePersistenceTest {
     void invalidStateIsRejectedBeforeRepositoryWrite() {
         InMemorySaveGameRepository repository = new InMemorySaveGameRepository();
         SaveGamePersistence persistence = new SaveGamePersistence(repository);
-        MainApp.SavedGameState invalidState = new MainApp.SavedGameState(
+        SavedGameState invalidState = new SavedGameState(
                 0,
                 2,
-                new MainApp.TileState[2][0],
+                new TileState[2][0],
                 new boolean[2][0],
                 List.of(),
                 List.of(),
@@ -105,27 +108,27 @@ class SaveGamePersistenceTest {
         assertEquals(1234.0, persistence.load(valid).playerMoney());
     }
 
-    private MainApp.SavedGameState sampleState() {
-        MainApp.TileState[][] tiles = new MainApp.TileState[][] {
+    private SavedGameState sampleState() {
+        TileState[][] tiles = new TileState[][] {
                 {
-                        new MainApp.TileState(TileType.PLAIN, false, null, 1, false),
-                        new MainApp.TileState(TileType.WATER, true, null, 1, false)
+                        new TileState(TileType.PLAIN, false, null, 1, false),
+                        new TileState(TileType.WATER, true, null, 1, false)
                 },
                 {
-                        new MainApp.TileState(TileType.BRIDGE, false, BridgeType.STEEL, 3, true),
-                        new MainApp.TileState(TileType.FOREST, false, null, 1, false)
+                        new TileState(TileType.BRIDGE, false, BridgeType.STEEL, 3, true),
+                        new TileState(TileType.FOREST, false, null, 1, false)
                 }
         };
         boolean[][] roads = new boolean[][] {
                 { false, false },
                 { true, false }
         };
-        List<MainApp.StopState> stops = List.of(
-                new MainApp.StopState("stop-1", "Central Stop", 0.0, 1.0, StopType.NEUTRAL));
-        List<MainApp.RouteState> routes = List.of(
-                new MainApp.RouteState("route-1", "Central Route", true, stops));
+        List<StopState> stops = List.of(
+                new StopState("stop-1", "Central Stop", 0.0, 1.0, StopType.NEUTRAL));
+        List<RouteState> routes = List.of(
+                new RouteState("route-1", "Central Route", true, stops));
 
-        return new MainApp.SavedGameState(
+        return new SavedGameState(
                 2,
                 2,
                 tiles,
@@ -142,7 +145,7 @@ class SaveGamePersistenceTest {
 
     private static class InMemorySaveGameRepository implements SaveGameRepository {
         private final List<SaveEntry> entries = new ArrayList<>();
-        private MainApp.SavedGameState state;
+        private SavedGameState state;
         private int saveCalls;
 
         @Override
@@ -151,7 +154,7 @@ class SaveGamePersistenceTest {
         }
 
         @Override
-        public SaveEntry save(String saveName, MainApp.SavedGameState state) {
+        public SaveEntry save(String saveName, SavedGameState state) {
             saveCalls++;
             this.state = state;
             SaveEntry entry = new SaveEntry(
@@ -166,7 +169,7 @@ class SaveGamePersistenceTest {
         }
 
         @Override
-        public MainApp.SavedGameState load(String saveId) {
+        public SavedGameState load(String saveId) {
             return state;
         }
     }

@@ -9,8 +9,10 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.transporttycoon.MainApp;
 import com.transporttycoon.model.goods.GoodsType;
+import com.transporttycoon.model.save.GarageState;
+import com.transporttycoon.model.save.SavedGameState;
+import com.transporttycoon.model.save.VehicleState;
 import com.transporttycoon.model.vehicle.VehicleStatus;
 import com.transporttycoon.model.vehicle.VehicleType;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
@@ -25,8 +27,8 @@ class SaveGameStateValidatorTest {
 
     @Test
     void missingMapStateFailsSafely() {
-        MainApp.SavedGameState state = TestSaveGameStates.richState();
-        MainApp.SavedGameState missingMap = new MainApp.SavedGameState(
+        SavedGameState state = TestSaveGameStates.richState();
+        SavedGameState missingMap = new SavedGameState(
                 state.width(),
                 state.height(),
                 null,
@@ -50,8 +52,8 @@ class SaveGameStateValidatorTest {
 
     @Test
     void missingEconomyStateFailsSafely() {
-        MainApp.SavedGameState state = TestSaveGameStates.richState();
-        MainApp.SavedGameState missingMoney = new MainApp.SavedGameState(
+        SavedGameState state = TestSaveGameStates.richState();
+        SavedGameState missingMoney = new SavedGameState(
                 state.width(),
                 state.height(),
                 state.tiles(),
@@ -75,8 +77,8 @@ class SaveGameStateValidatorTest {
 
     @Test
     void vehicleAssignedToMissingRouteFailsSafely() {
-        MainApp.SavedGameState state = TestSaveGameStates.richState();
-        MainApp.VehicleState brokenVehicle = new MainApp.VehicleState(
+        SavedGameState state = TestSaveGameStates.richState();
+        VehicleState brokenVehicle = new VehicleState(
                 "vehicle-broken",
                 VehicleType.TRUCK,
                 1.0,
@@ -91,14 +93,14 @@ class SaveGameStateValidatorTest {
                 0.0,
                 0.0,
                 false);
-        MainApp.GarageState garage = state.garages().get(0);
-        MainApp.GarageState brokenGarage = new MainApp.GarageState(
+        GarageState garage = state.garages().get(0);
+        GarageState brokenGarage = new GarageState(
                 garage.name(),
                 garage.x(),
                 garage.y(),
                 garage.capacity(),
                 List.of(brokenVehicle));
-        MainApp.SavedGameState brokenReference = new MainApp.SavedGameState(
+        SavedGameState brokenReference = new SavedGameState(
                 state.width(),
                 state.height(),
                 state.tiles(),
@@ -122,8 +124,8 @@ class SaveGameStateValidatorTest {
 
     @Test
     void unsupportedSimulationSpeedFailsSafely() {
-        MainApp.SavedGameState state = TestSaveGameStates.richState();
-        MainApp.SavedGameState badSpeed = new MainApp.SavedGameState(
+        SavedGameState state = TestSaveGameStates.richState();
+        SavedGameState badSpeed = new SavedGameState(
                 state.width(),
                 state.height(),
                 state.tiles(),

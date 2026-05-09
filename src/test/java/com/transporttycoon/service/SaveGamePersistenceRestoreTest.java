@@ -16,9 +16,16 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import com.transporttycoon.MainApp;
 import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.road.BridgeType;
+import com.transporttycoon.model.save.CityState;
+import com.transporttycoon.model.save.FacilityState;
+import com.transporttycoon.model.save.GarageState;
+import com.transporttycoon.model.save.RouteState;
+import com.transporttycoon.model.save.SavedGameState;
+import com.transporttycoon.model.save.StopState;
+import com.transporttycoon.model.save.TileState;
+import com.transporttycoon.model.save.VehicleState;
 import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.service.SaveGamePersistence.SaveEntry;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
@@ -30,10 +37,10 @@ class SaveGamePersistenceRestoreTest {
     void saveAndRestoreRepresentativeStatePreservesImportantData() throws Exception {
         InMemoryRepository repository = new InMemoryRepository();
         SaveGamePersistence persistence = new SaveGamePersistence(repository);
-        MainApp.SavedGameState original = TestSaveGameStates.richState();
+        SavedGameState original = TestSaveGameStates.richState();
 
         SaveEntry entry = persistence.save("Full Coverage Save", original);
-        MainApp.SavedGameState restored = persistence.load(entry);
+        SavedGameState restored = persistence.load(entry);
 
         assertNotSame(original, restored);
         assertEquals(9876.5, restored.playerMoney());
@@ -53,7 +60,7 @@ class SaveGamePersistenceRestoreTest {
         assertTrue(restored.roads()[2][3]);
 
         assertEquals(1, restored.cities().size());
-        MainApp.CityState city = restored.cities().get(0);
+        CityState city = restored.cities().get(0);
         assertEquals("Budapest", city.name());
         assertEquals(2, city.startX());
         assertEquals(2, city.width());
@@ -61,7 +68,7 @@ class SaveGamePersistenceRestoreTest {
         assertEquals(200, city.maxDemandProfile().get(GoodsType.PASSENGERS));
 
         assertEquals(1, restored.facilities().size());
-        MainApp.FacilityState facility = restored.facilities().get(0);
+        FacilityState facility = restored.facilities().get(0);
         assertEquals("Steel Mill", facility.name());
         assertTrue(facility.producedGoods().contains(GoodsType.STEEL));
         assertTrue(facility.consumedGoods().contains(GoodsType.COAL));
@@ -73,18 +80,18 @@ class SaveGamePersistenceRestoreTest {
         assertEquals("stop-city", restored.stops().get(1).id());
 
         assertEquals(1, restored.garages().size());
-        MainApp.GarageState garage = restored.garages().get(0);
+        GarageState garage = restored.garages().get(0);
         assertEquals("Main Garage", garage.name());
         assertEquals(5, garage.capacity());
         assertEquals(1, garage.vehicles().size());
-        MainApp.VehicleState vehicle = garage.vehicles().get(0);
+        VehicleState vehicle = garage.vehicles().get(0);
         assertEquals("vehicle-1", vehicle.id());
         assertEquals(GoodsType.STEEL, vehicle.cargoType());
         assertEquals(42, vehicle.currentLoad());
         assertEquals("route-1", vehicle.assignedRouteId());
 
         assertEquals(1, restored.routes().size());
-        MainApp.RouteState route = restored.routes().get(0);
+        RouteState route = restored.routes().get(0);
         assertTrue(route.isCircular());
         assertEquals("stop-factory", route.stops().get(0).id());
         assertEquals("stop-city", route.stops().get(1).id());
@@ -188,9 +195,9 @@ class SaveGamePersistenceRestoreTest {
         assertTrue(exception.getMessage().contains("Unsupported save format version"));
     }
 
-    private MainApp.SavedGameState incompleteState() {
-        MainApp.SavedGameState state = TestSaveGameStates.minimalState();
-        return new MainApp.SavedGameState(
+    private SavedGameState incompleteState() {
+        SavedGameState state = TestSaveGameStates.minimalState();
+        return new SavedGameState(
                 state.width(),
                 state.height(),
                 null,
@@ -207,7 +214,7 @@ class SaveGamePersistenceRestoreTest {
 
     private static class InMemoryRepository implements SaveGameRepository {
         private final List<SaveEntry> entries = new ArrayList<>();
-        private final Map<String, MainApp.SavedGameState> states = new HashMap<>();
+        private final Map<String, SavedGameState> states = new HashMap<>();
         private int nextId = 1;
         private boolean failNextSave;
 
@@ -217,7 +224,7 @@ class SaveGamePersistenceRestoreTest {
         }
 
         @Override
-        public SaveEntry save(String saveName, MainApp.SavedGameState state) throws SaveGameException {
+        public SaveEntry save(String saveName, SavedGameState state) throws SaveGameException {
             if (failNextSave) {
                 failNextSave = false;
                 throw new SaveGameException(
@@ -228,7 +235,7 @@ class SaveGamePersistenceRestoreTest {
             return insertRaw(saveName, cloneState(state));
         }
 
-        SaveEntry insertRaw(String saveName, MainApp.SavedGameState state) {
+        SaveEntry insertRaw(String saveName, SavedGameState state) {
             String id = String.valueOf(nextId++);
             SaveEntry entry = new SaveEntry(id, saveName, Instant.now(), SaveStatus.VALID, "", "");
             entries.add(entry);
@@ -237,16 +244,16 @@ class SaveGamePersistenceRestoreTest {
         }
 
         @Override
-        public MainApp.SavedGameState load(String saveId) throws SaveGameException {
-            MainApp.SavedGameState state = states.get(saveId);
+        public SavedGameState load(String saveId) throws SaveGameException {
+            SavedGameState state = states.get(saveId);
             if (state == null) {
                 throw new SaveGameException(SaveStatus.MISSING, "Save does not exist: " + saveId);
             }
             return cloneState(state);
         }
 
-        private MainApp.SavedGameState cloneState(MainApp.SavedGameState state) {
-            return new MainApp.SavedGameState(
+        private SavedGameState cloneState(SavedGameState state) {
+            return new SavedGameState(
                     state.width(),
                     state.height(),
                     cloneTiles(state.tiles()),
@@ -261,21 +268,21 @@ class SaveGamePersistenceRestoreTest {
                     state.simulationSpeedMultiplier());
         }
 
-        private MainApp.TileState[][] cloneTiles(MainApp.TileState[][] tiles) {
+        private TileState[][] cloneTiles(TileState[][] tiles) {
             if (tiles == null) {
                 return null;
             }
-            MainApp.TileState[][] copy = new MainApp.TileState[tiles.length][];
+            TileState[][] copy = new TileState[tiles.length][];
             for (int y = 0; y < tiles.length; y++) {
                 if (tiles[y] == null) {
                     continue;
                 }
-                copy[y] = new MainApp.TileState[tiles[y].length];
+                copy[y] = new TileState[tiles[y].length];
                 for (int x = 0; x < tiles[y].length; x++) {
-                    MainApp.TileState tile = tiles[y][x];
+                    TileState tile = tiles[y][x];
                     copy[y][x] = tile == null
                             ? null
-                            : new MainApp.TileState(
+                            : new TileState(
                                     tile.tileType(),
                                     tile.waterRiver(),
                                     tile.bridgeType(),
@@ -297,21 +304,21 @@ class SaveGamePersistenceRestoreTest {
             return copy;
         }
 
-        private List<MainApp.StopState> cloneStops(List<MainApp.StopState> stops) {
+        private List<StopState> cloneStops(List<StopState> stops) {
             if (stops == null) {
                 return null;
             }
             return stops.stream()
-                    .map(stop -> new MainApp.StopState(stop.id(), stop.name(), stop.positionX(), stop.positionY(), stop.type()))
+                    .map(stop -> new StopState(stop.id(), stop.name(), stop.positionX(), stop.positionY(), stop.type()))
                     .toList();
         }
 
-        private List<MainApp.GarageState> cloneGarages(List<MainApp.GarageState> garages) {
+        private List<GarageState> cloneGarages(List<GarageState> garages) {
             if (garages == null) {
                 return null;
             }
             return garages.stream()
-                    .map(garage -> new MainApp.GarageState(
+                    .map(garage -> new GarageState(
                             garage.name(),
                             garage.x(),
                             garage.y(),
@@ -320,12 +327,12 @@ class SaveGamePersistenceRestoreTest {
                     .toList();
         }
 
-        private List<MainApp.VehicleState> cloneVehicles(List<MainApp.VehicleState> vehicles) {
+        private List<VehicleState> cloneVehicles(List<VehicleState> vehicles) {
             if (vehicles == null) {
                 return null;
             }
             return vehicles.stream()
-                    .map(vehicle -> new MainApp.VehicleState(
+                    .map(vehicle -> new VehicleState(
                             vehicle.id(),
                             vehicle.type(),
                             vehicle.positionX(),
@@ -343,12 +350,12 @@ class SaveGamePersistenceRestoreTest {
                     .toList();
         }
 
-        private List<MainApp.CityState> cloneCities(List<MainApp.CityState> cities) {
+        private List<CityState> cloneCities(List<CityState> cities) {
             if (cities == null) {
                 return null;
             }
             return cities.stream()
-                    .map(city -> new MainApp.CityState(
+                    .map(city -> new CityState(
                             city.startX(),
                             city.startY(),
                             city.width(),
@@ -360,12 +367,12 @@ class SaveGamePersistenceRestoreTest {
                     .toList();
         }
 
-        private List<MainApp.FacilityState> cloneFacilities(List<MainApp.FacilityState> facilities) {
+        private List<FacilityState> cloneFacilities(List<FacilityState> facilities) {
             if (facilities == null) {
                 return null;
             }
             return facilities.stream()
-                    .map(facility -> new MainApp.FacilityState(
+                    .map(facility -> new FacilityState(
                             facility.startX(),
                             facility.startY(),
                             facility.width(),
@@ -381,12 +388,12 @@ class SaveGamePersistenceRestoreTest {
                     .toList();
         }
 
-        private List<MainApp.RouteState> cloneRoutes(List<MainApp.RouteState> routes) {
+        private List<RouteState> cloneRoutes(List<RouteState> routes) {
             if (routes == null) {
                 return null;
             }
             return routes.stream()
-                    .map(route -> new MainApp.RouteState(
+                    .map(route -> new RouteState(
                             route.id(),
                             route.name(),
                             route.isCircular(),
