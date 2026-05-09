@@ -21,10 +21,10 @@ public class SaveGamePersistence {
     }
 
     public static SaveGamePersistence defaultLocation() {
-        return new SaveGamePersistence(MySqlSaveGameRepository.fromEnvironment());
+        return new SaveGamePersistence(DiskSaveGameRepository.defaultLocation());
     }
 
-    public static SaveGamePersistence defaultDatabase() {
+    public static SaveGamePersistence defaultDisk() {
         return defaultLocation();
     }
 
