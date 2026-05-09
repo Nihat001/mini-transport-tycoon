@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -1135,16 +1136,19 @@ public class MainApp extends Application {
             }
         }
 
-        List<StopState> stopStates = new ArrayList<>();
+        Map<String, StopState> stopStatesById = new LinkedHashMap<>();
         for (Stop stop : gameMap.getStops()) {
-            stopStates.add(captureStopState(stop));
+            StopState stopState = captureStopState(stop);
+            stopStatesById.putIfAbsent(stopState.id(), stopState);
         }
 
         List<RouteState> routeStates = new ArrayList<>();
         for (Route route : gameMap.getRoutes()) {
             List<StopState> routeStopStates = new ArrayList<>();
             for (Stop stop : route.getStops()) {
-                routeStopStates.add(captureStopState(stop));
+                StopState stopState = captureStopState(stop);
+                routeStopStates.add(stopState);
+                stopStatesById.putIfAbsent(stopState.id(), stopState);
             }
             routeStates.add(new RouteState(
                     route.getId(),
@@ -1243,7 +1247,7 @@ public class MainApp extends Application {
                 height,
                 tiles,
                 roads,
-                stopStates,
+                new ArrayList<>(stopStatesById.values()),
                 garageStates,
                 cityStates,
                 facilityStates,
@@ -1303,20 +1307,8 @@ public class MainApp extends Application {
             map.addFacility(createFacilityFromState(facilityState));
         }
 
-        Map<String, Stop> stopById = new HashMap<>();
-        for (StopState stopState : state.stops()) {
-            Stop stop = createStopFromState(stopState);
-            map.addStop(stop);
-            stopById.put(stop.getId(), stop);
-        }
-
-        Map<String, Route> routeById = new HashMap<>();
-        for (RouteState routeState : state.routes()) {
-            Route route = createRouteFromState(routeState, stopById);
-            map.addRoute(route);
-            routeById.put(route.getId(), route);
-        }
-
+        List<Garage> restoredGarages = new ArrayList<>();
+        List<GarageState> restoredGarageStates = new ArrayList<>();
         for (GarageState garageState : state.garages()) {
             if (!map.canPlaceGarage(garageState.x(), garageState.y())) {
                 continue;
@@ -1328,6 +1320,28 @@ public class MainApp extends Application {
                     garageState.y(),
                     garageState.capacity());
 
+            map.placeGarage(garage);
+            restoredGarages.add(garage);
+            restoredGarageStates.add(garageState);
+        }
+
+        Map<String, Stop> stopById = new HashMap<>();
+        for (StopState stopState : state.stops()) {
+            Stop stop = createStopFromState(stopState);
+            map.addStop(stop);
+            stopById.put(stop.getId(), stop);
+        }
+
+        Map<String, Route> routeById = new HashMap<>();
+        for (RouteState routeState : state.routes()) {
+            Route route = createRouteFromState(routeState, stopById, map);
+            map.addRoute(route);
+            routeById.put(route.getId(), route);
+        }
+
+        for (int i = 0; i < restoredGarages.size(); i++) {
+            Garage garage = restoredGarages.get(i);
+            GarageState garageState = restoredGarageStates.get(i);
             for (VehicleState vehicleState : garageState.vehicles()) {
                 if (!garage.canAcceptVehicle()) {
                     break;
@@ -1347,8 +1361,6 @@ public class MainApp extends Application {
                 }
                 garage.addVehicle(vehicle);
             }
-
-            map.placeGarage(garage);
         }
 
         return map;
@@ -1393,11 +1405,16 @@ public class MainApp extends Application {
         return facility;
     }
 
-    private Route createRouteFromState(RouteState state, Map<String, Stop> stopById) {
+    private Route createRouteFromState(RouteState state, Map<String, Stop> stopById, GameMap map) {
         Route route = new Route(state.id(), state.name(), state.isCircular());
         for (StopState stopState : state.stops()) {
             Stop stop = stopById.get(stopState.id());
-            route.addStop(stop != null ? stop : createStopFromState(stopState));
+            if (stop == null) {
+                stop = createStopFromState(stopState);
+                map.addStop(stop);
+                stopById.put(stop.getId(), stop);
+            }
+            route.addStop(stop);
         }
         return route;
     }
