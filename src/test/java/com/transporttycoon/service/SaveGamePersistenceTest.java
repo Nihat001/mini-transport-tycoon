@@ -5,11 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -74,7 +72,7 @@ class SaveGamePersistenceTest {
         SaveGamePersistence persistence = new SaveGamePersistence(new InMemorySaveGameRepository());
         SaveEntry invalidEntry = new SaveEntry(
                 "bad-id",
-                "Broken DB Save",
+                "Broken Save",
                 Instant.now(),
                 SaveStatus.INVALID,
                 "This save is incomplete and cannot be loaded.",
@@ -93,7 +91,7 @@ class SaveGamePersistenceTest {
         SaveEntry valid = persistence.save("Good Save", sampleState());
         repository.entries.add(new SaveEntry(
                 "broken",
-                "Broken DB Save",
+                "Broken Save",
                 Instant.now(),
                 SaveStatus.INVALID,
                 "This save is incomplete and cannot be loaded.",
@@ -105,37 +103,6 @@ class SaveGamePersistenceTest {
         assertEquals(2, entries.size());
         assertFalse(invalid.loadable());
         assertEquals(1234.0, persistence.load(valid).playerMoney());
-    }
-
-    @Test
-    void databaseConnectionFailureIsUserFriendly() {
-        MySqlSaveGameRepository repository = new MySqlSaveGameRepository(() -> {
-            throw new SQLException("Connection refused");
-        });
-
-        SaveGameException exception = assertThrows(SaveGameException.class, repository::listSaves);
-
-        assertEquals(SaveStatus.UNREADABLE, exception.status());
-        assertEquals(
-                "Database connection failed. Please check MySQL is running and database settings are correct.",
-                exception.getMessage());
-        assertTrue(exception.getTechnicalDetails().contains("Connection refused"));
-    }
-
-    @Test
-    void databaseConfigUsesEnvironmentAndSafeDefaults() {
-        DatabaseConfig configured = DatabaseConfig.from(Map.of(
-                "MTT_DB_URL", "jdbc:mysql://example:3306/transport_tycoon",
-                "MTT_DB_USER", "demo",
-                "MTT_DB_PASSWORD", "secret"));
-        DatabaseConfig defaults = DatabaseConfig.from(Map.of());
-
-        assertEquals("jdbc:mysql://example:3306/transport_tycoon", configured.url());
-        assertEquals("demo", configured.user());
-        assertEquals("secret", configured.password());
-        assertEquals(DatabaseConfig.DEFAULT_URL, defaults.url());
-        assertEquals(DatabaseConfig.DEFAULT_USER, defaults.user());
-        assertEquals("", defaults.password());
     }
 
     private MainApp.SavedGameState sampleState() {

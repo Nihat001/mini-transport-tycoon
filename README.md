@@ -23,7 +23,7 @@ passengers, and manages company money.
 - Bankruptcy/game-over handling when the player's money reaches zero.
 - Minimap with map overview, viewport indicator, vehicles, roads, and important locations.
 - 2.5D/isometric-style map rendering with tile, city, facility, road, stop, garage, and vehicle visuals.
-- MySQL-backed save/load with selectable saved games.
+- Disk-backed save/load with selectable named saved games.
 - JUnit tests and a GitLab CI pipeline that runs Maven tests.
 
 ## Implemented Milestone 4 Features
@@ -52,38 +52,14 @@ Construction costs are increased due to the complexity of bridge engineering. Sp
 
 ## Current Known Limitations
 
-- Save/load requires a local MySQL database named `transport_tycoon`.
+- Save/load uses local `.ttsave` files under the user's home directory.
 - Some gameplay balancing, UI polish, and final demo stabilization remain for Milestone 4.
 
 ## Requirements
 
 - Java 17 or newer.
 - Maven.
-- MySQL 8.x or compatible.
 - JavaFX dependencies are handled by Maven through `pom.xml`.
-
-## Database Setup
-
-Create the database before running the game:
-
-```sql
-CREATE DATABASE transport_tycoon CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-The app creates its save/load tables automatically on startup when the configured
-database user has permission to create tables.
-
-Connection settings are read from environment variables:
-
-```text
-MTT_DB_URL=jdbc:mysql://localhost:3306/transport_tycoon
-MTT_DB_USER=root
-MTT_DB_PASSWORD=
-```
-
-`MTT_DB_URL` defaults to `jdbc:mysql://localhost:3306/transport_tycoon`,
-`MTT_DB_USER` defaults to `root`, and the password defaults to empty. Do not
-commit real passwords; use local environment variables or an ignored `.env` file.
 
 ## How to Run
 
@@ -131,27 +107,36 @@ costs charged when vehicles arrive at route stops.
 9. Start the simulation and choose a speed.
 10. Observe vehicle movement, loading/unloading, delivery income, costs, and money changes.
 11. Use the minimap to inspect the world and jump around the map.
-12. Use **Save Game** from the file menu, close and restart the app, then use **Load Game** to select the saved game from the database-backed list.
+12. Use **Save Game** from the file menu, close and restart the app, then use **Load Game** to select the saved game from the disk-backed list.
 
 ## Save/Load
 
-Saved games are stored in relational MySQL tables, including `save_games`,
-`player_state`, `simulation_state`, `map_tiles`, `roads`, `cities`,
-`city_demands`, `facilities`, `facility_goods`, `stops`, `garages`,
-`vehicles`, `routes`, and `route_stops`.
+Saved games are stored as `.ttsave` files in:
+
+```text
+~/.mini-transport-tycoon/saves/
+```
+
+The save folder is created automatically when saves are listed or written. Each
+save file stores a format version, the user-entered save name, and the captured
+game state needed to restore the map, terrain, roads, bridges, cities,
+facilities, stops, garages, vehicles, routes, player money, and simulation
+speed/running state.
+
+The Load Game dialog reads this folder, lists available saves by name and last
+modified time, and marks corrupted, unreadable, invalid, missing, or
+incompatible `.ttsave` files as not loadable without breaking the rest of the
+list.
 
 To verify save/load after restart:
 
-1. Start MySQL and create the `transport_tycoon` database.
-2. Set `MTT_DB_URL`, `MTT_DB_USER`, and `MTT_DB_PASSWORD` as needed.
-3. Run `mvn clean javafx:run`.
-4. Start a game, build or change some state, and choose **Save Game**.
-5. Close the whole application.
-6. Run `mvn clean javafx:run` again.
-7. Choose **Load Game**, select the saved game from the list, and load it.
-
-If the database is unavailable, the app shows a JavaFX error telling the user to
-check that MySQL is running and that database settings are correct.
+1. Run `mvn clean javafx:run`.
+2. Start a game, build or change some state, and choose **Save Game**.
+3. Enter a save name and confirm the save.
+4. Close the whole application.
+5. Run `mvn clean javafx:run` again.
+6. Choose **Load Game**, select the saved game from the list, and load it.
+7. Confirm that the map, money, routes, vehicles, and simulation state were restored.
 
 ## Project Structure
 

@@ -140,7 +140,7 @@ public class MainApp extends Application {
     private ObjectInfoPanel infoPanel;
     private SimulationEngine activeSimulationEngine;
     private final MapGenerationService mapGenerationService = new MapGenerationService();
-    private final SaveGamePersistence saveGamePersistence = SaveGamePersistence.defaultDatabase();
+    private final SaveGamePersistence saveGamePersistence = SaveGamePersistence.defaultDisk();
 
     /**
      * JavaFX application entry point.

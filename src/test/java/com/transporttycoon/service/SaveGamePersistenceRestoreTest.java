@@ -28,7 +28,7 @@ class SaveGamePersistenceRestoreTest {
 
     @Test
     void saveAndRestoreRepresentativeStatePreservesImportantData() throws Exception {
-        RelationalInMemoryRepository repository = new RelationalInMemoryRepository();
+        InMemoryRepository repository = new InMemoryRepository();
         SaveGamePersistence persistence = new SaveGamePersistence(repository);
         MainApp.SavedGameState original = TestSaveGameStates.richState();
 
@@ -92,7 +92,7 @@ class SaveGamePersistenceRestoreTest {
 
     @Test
     void emptyRepositoryListsNoSavesSafely() throws Exception {
-        SaveGamePersistence persistence = new SaveGamePersistence(new RelationalInMemoryRepository());
+        SaveGamePersistence persistence = new SaveGamePersistence(new InMemoryRepository());
 
         assertTrue(persistence.listSaves().isEmpty());
         assertFalse(persistence.hasSaves());
@@ -100,7 +100,7 @@ class SaveGamePersistenceRestoreTest {
 
     @Test
     void validSavesAreListedWithNameAndMetadata() throws Exception {
-        SaveGamePersistence persistence = new SaveGamePersistence(new RelationalInMemoryRepository());
+        SaveGamePersistence persistence = new SaveGamePersistence(new InMemoryRepository());
 
         SaveEntry entry = persistence.save("Listed Save", TestSaveGameStates.minimalState());
 
@@ -115,7 +115,7 @@ class SaveGamePersistenceRestoreTest {
 
     @Test
     void loadingNonExistingSaveReturnsControlledFailure() {
-        SaveGamePersistence persistence = new SaveGamePersistence(new RelationalInMemoryRepository());
+        SaveGamePersistence persistence = new SaveGamePersistence(new InMemoryRepository());
 
         SaveGameException exception = assertThrows(SaveGameException.class, () -> persistence.loadById("404"));
 
@@ -125,7 +125,7 @@ class SaveGamePersistenceRestoreTest {
 
     @Test
     void loadingIncompleteSaveDataFailsWithControlledException() throws Exception {
-        RelationalInMemoryRepository repository = new RelationalInMemoryRepository();
+        InMemoryRepository repository = new InMemoryRepository();
         SaveEntry entry = repository.insertRaw("Incomplete Save", incompleteState());
         SaveGamePersistence persistence = new SaveGamePersistence(repository);
 
@@ -137,7 +137,7 @@ class SaveGamePersistenceRestoreTest {
 
     @Test
     void validSaveStillRestoresWhenUnrelatedInvalidMetadataExists() throws Exception {
-        RelationalInMemoryRepository repository = new RelationalInMemoryRepository();
+        InMemoryRepository repository = new InMemoryRepository();
         SaveGamePersistence persistence = new SaveGamePersistence(repository);
         SaveEntry valid = persistence.save("Good Save", TestSaveGameStates.richState());
         repository.entries.add(new SaveEntry(
@@ -159,7 +159,7 @@ class SaveGamePersistenceRestoreTest {
 
     @Test
     void saveFailureDoesNotExposePartialState() throws Exception {
-        RelationalInMemoryRepository repository = new RelationalInMemoryRepository();
+        InMemoryRepository repository = new InMemoryRepository();
         repository.failNextSave = true;
         SaveGamePersistence persistence = new SaveGamePersistence(repository);
 
@@ -173,7 +173,7 @@ class SaveGamePersistenceRestoreTest {
 
     @Test
     void unsupportedFormatMetadataIsRejectedSafely() {
-        SaveGamePersistence persistence = new SaveGamePersistence(new RelationalInMemoryRepository());
+        SaveGamePersistence persistence = new SaveGamePersistence(new InMemoryRepository());
         SaveEntry incompatible = new SaveEntry(
                 "future",
                 "Future Save",
@@ -205,7 +205,7 @@ class SaveGamePersistenceRestoreTest {
                 state.simulationSpeedMultiplier());
     }
 
-    private static class RelationalInMemoryRepository implements SaveGameRepository {
+    private static class InMemoryRepository implements SaveGameRepository {
         private final List<SaveEntry> entries = new ArrayList<>();
         private final Map<String, MainApp.SavedGameState> states = new HashMap<>();
         private int nextId = 1;
@@ -222,7 +222,7 @@ class SaveGamePersistenceRestoreTest {
                 failNextSave = false;
                 throw new SaveGameException(
                         SaveStatus.UNREADABLE,
-                        "Database connection failed. Please check MySQL is running and database settings are correct.",
+                        "Could not write save game to disk.",
                         "Simulated transactional failure");
             }
             return insertRaw(saveName, cloneState(state));
