@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.transporttycoon.MainApp;
+import com.transporttycoon.model.save.SavedGameState;
 import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.service.SaveGamePersistence.SaveEntry;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
@@ -56,7 +56,7 @@ class DiskSaveGameRepositoryTest {
         SaveGamePersistence persistence = persistence();
 
         SaveEntry entry = persistence.save("Restore Me", TestSaveGameStates.richState());
-        MainApp.SavedGameState restored = persistence.load(entry);
+        SavedGameState restored = persistence.load(entry);
 
         assertEquals(9876.5, restored.playerMoney());
         assertTrue(restored.simulationRunning());
@@ -74,7 +74,7 @@ class DiskSaveGameRepositoryTest {
         SaveEntry entry = firstInstance.save("Restart Proof", TestSaveGameStates.richState());
 
         SaveGamePersistence freshInstance = persistence();
-        MainApp.SavedGameState restored = freshInstance.loadById(entry.id());
+        SavedGameState restored = freshInstance.loadById(entry.id());
 
         assertEquals(9876.5, restored.playerMoney());
         assertEquals("Budapest", restored.cities().get(0).name());

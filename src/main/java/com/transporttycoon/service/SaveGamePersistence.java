@@ -3,7 +3,7 @@ package com.transporttycoon.service;
 import java.time.Instant;
 import java.util.List;
 
-import com.transporttycoon.MainApp;
+import com.transporttycoon.model.save.SavedGameState;
 
 /**
  * Application-facing save/load service.
@@ -28,12 +28,12 @@ public class SaveGamePersistence {
         return defaultLocation();
     }
 
-    public SaveEntry save(String saveName, MainApp.SavedGameState state) throws SaveGameException {
+    public SaveEntry save(String saveName, SavedGameState state) throws SaveGameException {
         SaveGameStateValidator.validate(state);
         return repository.save(saveName, state);
     }
 
-    public MainApp.SavedGameState load(SaveEntry saveEntry) throws SaveGameException {
+    public SavedGameState load(SaveEntry saveEntry) throws SaveGameException {
         if (saveEntry == null) {
             throw new SaveGameException(SaveStatus.INVALID, "No save was selected.");
         }
@@ -43,8 +43,8 @@ public class SaveGamePersistence {
         return loadById(saveEntry.id());
     }
 
-    public MainApp.SavedGameState loadById(String saveId) throws SaveGameException {
-        MainApp.SavedGameState state = repository.load(saveId);
+    public SavedGameState loadById(String saveId) throws SaveGameException {
+        SavedGameState state = repository.load(saveId);
         SaveGameStateValidator.validate(state);
         return state;
     }

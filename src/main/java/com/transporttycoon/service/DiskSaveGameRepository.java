@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InvalidClassException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.io.ObjectStreamClass;
 import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -13,7 +14,14 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-import com.transporttycoon.MainApp;
+import com.transporttycoon.model.save.SavedGameState;
+import com.transporttycoon.model.save.CityState;
+import com.transporttycoon.model.save.FacilityState;
+import com.transporttycoon.model.save.GarageState;
+import com.transporttycoon.model.save.RouteState;
+import com.transporttycoon.model.save.StopState;
+import com.transporttycoon.model.save.TileState;
+import com.transporttycoon.model.save.VehicleState;
 import com.transporttycoon.service.SaveGamePersistence.SaveEntry;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
 import com.transporttycoon.service.SaveGamePersistence.SaveStatus;
@@ -67,7 +75,7 @@ public class DiskSaveGameRepository implements SaveGameRepository {
     }
 
     @Override
-    public SaveEntry save(String saveName, MainApp.SavedGameState state) throws SaveGameException {
+    public SaveEntry save(String saveName, SavedGameState state) throws SaveGameException {
         String cleanSaveName = validateSaveName(saveName);
         SaveGameStateValidator.validate(state);
         ensureSaveDirectoryExists();
@@ -93,7 +101,7 @@ public class DiskSaveGameRepository implements SaveGameRepository {
     }
 
     @Override
-    public MainApp.SavedGameState load(String saveId) throws SaveGameException {
+    public SavedGameState load(String saveId) throws SaveGameException {
         ensureSaveDirectoryExists();
         Path saveFile = resolveExistingSaveId(saveId);
         SaveFile file = readSaveFile(saveFile);
@@ -123,7 +131,7 @@ public class DiskSaveGameRepository implements SaveGameRepository {
             throw new SaveGameException(SaveStatus.UNREADABLE, "Save file cannot be read: " + file.getFileName());
         }
 
-        try (ObjectInputStream input = new ObjectInputStream(Files.newInputStream(file))) {
+        try (ObjectInputStream input = new SaveGameObjectInputStream(file)) {
             Object object = input.readObject();
             if (object instanceof SaveFile saveFile) {
                 return saveFile;
@@ -246,8 +254,29 @@ public class DiskSaveGameRepository implements SaveGameRepository {
             int formatVersion,
             String saveName,
             long savedAtEpochMillis,
-            MainApp.SavedGameState state
+            SavedGameState state
     ) implements Serializable {
         private static final long serialVersionUID = 1L;
+    }
+
+    private static class SaveGameObjectInputStream extends ObjectInputStream {
+        SaveGameObjectInputStream(Path file) throws IOException {
+            super(Files.newInputStream(file));
+        }
+
+        @Override
+        protected Class<?> resolveClass(ObjectStreamClass descriptor) throws IOException, ClassNotFoundException {
+            return switch (descriptor.getName()) {
+                case "com.transporttycoon.MainApp$SavedGameState" -> SavedGameState.class;
+                case "com.transporttycoon.MainApp$TileState" -> TileState.class;
+                case "com.transporttycoon.MainApp$CityState" -> CityState.class;
+                case "com.transporttycoon.MainApp$FacilityState" -> FacilityState.class;
+                case "com.transporttycoon.MainApp$RouteState" -> RouteState.class;
+                case "com.transporttycoon.MainApp$StopState" -> StopState.class;
+                case "com.transporttycoon.MainApp$GarageState" -> GarageState.class;
+                case "com.transporttycoon.MainApp$VehicleState" -> VehicleState.class;
+                default -> super.resolveClass(descriptor);
+            };
+        }
     }
 }

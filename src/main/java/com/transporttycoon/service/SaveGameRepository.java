@@ -2,7 +2,7 @@ package com.transporttycoon.service;
 
 import java.util.List;
 
-import com.transporttycoon.MainApp;
+import com.transporttycoon.model.save.SavedGameState;
 
 /**
  * Storage boundary for saved games.
@@ -10,8 +10,8 @@ import com.transporttycoon.MainApp;
 public interface SaveGameRepository {
     List<SaveGamePersistence.SaveEntry> listSaves() throws SaveGamePersistence.SaveGameException;
 
-    SaveGamePersistence.SaveEntry save(String saveName, MainApp.SavedGameState state)
+    SaveGamePersistence.SaveEntry save(String saveName, SavedGameState state)
             throws SaveGamePersistence.SaveGameException;
 
-    MainApp.SavedGameState load(String saveId) throws SaveGamePersistence.SaveGameException;
+    SavedGameState load(String saveId) throws SaveGamePersistence.SaveGameException;
 }

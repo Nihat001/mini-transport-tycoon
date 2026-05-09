@@ -1,15 +1,10 @@
 package com.transporttycoon;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,31 +22,25 @@ import com.transporttycoon.engine.VehicleMovementUpdater;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.facility.IndustrialFacility;
-import com.transporttycoon.model.goods.GoodsType;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.road.BridgeManager;
 import com.transporttycoon.model.road.BridgeType;
-import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
+import com.transporttycoon.model.save.SavedGameState;
 import com.transporttycoon.model.tile.BridgeTile;
-import com.transporttycoon.model.tile.ForestTile;
-import com.transporttycoon.model.tile.PlainTile;
 import com.transporttycoon.model.tile.Tile;
-import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.model.tile.WaterTile;
-import com.transporttycoon.model.vehicle.Bus;
-import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.Vehicle;
-import com.transporttycoon.model.vehicle.VehicleStatus;
-import com.transporttycoon.model.vehicle.VehicleType;
 import com.transporttycoon.service.ConstructionCostManager;
 import com.transporttycoon.service.DeliveryIncomeCalculator;
 import com.transporttycoon.service.MapGenerationService;
 import com.transporttycoon.service.SaveGamePersistence;
 import com.transporttycoon.service.SaveGamePersistence.SaveEntry;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
+import com.transporttycoon.service.SaveGameRestoreService;
+import com.transporttycoon.service.SaveGameStateCaptureService;
 import com.transporttycoon.ui.GaragePane;
 import com.transporttycoon.ui.LoadGameDialog;
 import com.transporttycoon.ui.LoadGameDialog.SaveListItem;
@@ -142,6 +131,8 @@ public class MainApp extends Application {
     private SimulationEngine activeSimulationEngine;
     private final MapGenerationService mapGenerationService = new MapGenerationService();
     private final SaveGamePersistence saveGamePersistence = SaveGamePersistence.defaultDisk();
+    private final SaveGameStateCaptureService saveGameStateCaptureService = new SaveGameStateCaptureService();
+    private final SaveGameRestoreService saveGameRestoreService = new SaveGameRestoreService();
 
     /**
      * JavaFX application entry point.
@@ -205,7 +196,7 @@ public class MainApp extends Application {
         };
 
         GameMap gameMap = initialState != null
-                ? restoreGameMap(initialState)
+                ? saveGameRestoreService.restoreGameMap(initialState)
             : mapGenerationService.generateMap(mapWidth, mapHeight);
 
         BridgeManager bridgeManager = new BridgeManager(gameMap);
@@ -437,7 +428,11 @@ public class MainApp extends Application {
                 try {
                     saveGamePersistence.save(
                             saveName,
-                            captureGameState(gameMap, player, simulationRunning, speedController.getSpeedMultiplier()));
+                            saveGameStateCaptureService.capture(
+                                    gameMap,
+                                    player,
+                                    simulationRunning,
+                                    speedController.getSpeedMultiplier()));
                     infoPanel.setError("");
                     infoPanel.setStatus("Saved game: " + saveName);
                 } catch (SaveGameException ex) {
@@ -1117,356 +1112,6 @@ public class MainApp extends Application {
         return false;
     }
 
-    private SavedGameState captureGameState(
-            GameMap gameMap,
-            Player player,
-            boolean simulationRunning,
-            int simulationSpeedMultiplier) {
-        int width = gameMap.getWidth();
-        int height = gameMap.getHeight();
-
-        TileState[][] tiles = new TileState[height][width];
-        boolean[][] roads = new boolean[height][width];
-
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                Tile tile = gameMap.getTile(x, y);
-                tiles[y][x] = captureTileState(tile);
-                roads[y][x] = gameMap.hasRoad(x, y);
-            }
-        }
-
-        Map<String, StopState> stopStatesById = new LinkedHashMap<>();
-        for (Stop stop : gameMap.getStops()) {
-            StopState stopState = captureStopState(stop);
-            stopStatesById.putIfAbsent(stopState.id(), stopState);
-        }
-
-        List<RouteState> routeStates = new ArrayList<>();
-        for (Route route : gameMap.getRoutes()) {
-            List<StopState> routeStopStates = new ArrayList<>();
-            for (Stop stop : route.getStops()) {
-                StopState stopState = captureStopState(stop);
-                routeStopStates.add(stopState);
-                stopStatesById.putIfAbsent(stopState.id(), stopState);
-            }
-            routeStates.add(new RouteState(
-                    route.getId(),
-                    route.getName(),
-                    route.isCircular(),
-                    routeStopStates));
-        }
-
-        List<GarageState> garageStates = new ArrayList<>();
-        for (Garage garage : gameMap.getGarages()) {
-            List<VehicleState> vehicleStates = new ArrayList<>();
-            for (Vehicle vehicle : garage.getStoredVehicles()) {
-                vehicleStates.add(new VehicleState(
-                        vehicle.getId(),
-                        vehicle.getType(),
-                        vehicle.getPositionX(),
-                        vehicle.getPositionY(),
-                        vehicle.getStatus(),
-                        vehicle.getCurrentLoad(),
-                        vehicle.getCargoType(),
-                        vehicle.getAssignedRoute() != null ? vehicle.getAssignedRoute().getId() : null,
-                        vehicle.getVehicleStopIndex(),
-                        vehicle.getDwellTimeRemaining(),
-                        vehicle.getRouteDirection(),
-                        vehicle.getHomeGarageX(),
-                        vehicle.getHomeGarageY(),
-                        vehicle.isReturningToGarage()));
-            }
-
-            garageStates.add(new GarageState(
-                    garage.getName(),
-                    garage.getX(),
-                    garage.getY(),
-                    garage.getCapacity(),
-                    vehicleStates));
-        }
-
-        List<CityState> cityStates = new ArrayList<>();
-        for (City city : gameMap.getCities()) {
-            Map<GoodsType, Integer> maxDemandProfile = new EnumMap<>(GoodsType.class);
-            maxDemandProfile.put(GoodsType.PASSENGERS, city.getMaxDemandFor(GoodsType.PASSENGERS));
-            maxDemandProfile.put(GoodsType.FOOD, city.getMaxDemandFor(GoodsType.FOOD));
-            maxDemandProfile.put(GoodsType.CONSUMER_GOODS, city.getMaxDemandFor(GoodsType.CONSUMER_GOODS));
-            maxDemandProfile.put(GoodsType.STEEL, city.getMaxDemandFor(GoodsType.STEEL));
-
-            Map<GoodsType, Double> demandIncreaseRates = new EnumMap<>(GoodsType.class);
-            demandIncreaseRates.put(GoodsType.PASSENGERS, city.getDemandIncreaseRatePerSecond(GoodsType.PASSENGERS));
-            demandIncreaseRates.put(GoodsType.FOOD, city.getDemandIncreaseRatePerSecond(GoodsType.FOOD));
-            demandIncreaseRates.put(GoodsType.CONSUMER_GOODS, city.getDemandIncreaseRatePerSecond(GoodsType.CONSUMER_GOODS));
-            demandIncreaseRates.put(GoodsType.STEEL, city.getDemandIncreaseRatePerSecond(GoodsType.STEEL));
-
-            cityStates.add(new CityState(
-                    city.getStartX(),
-                    city.getStartY(),
-                    city.getWidth(),
-                    city.getHeight(),
-                    city.getName(),
-                    Map.copyOf(city.getDemandProfile()),
-                    Map.copyOf(maxDemandProfile),
-                    Map.copyOf(demandIncreaseRates)));
-        }
-
-        List<FacilityState> facilityStates = new ArrayList<>();
-        for (IndustrialFacility facility : gameMap.getFacilities()) {
-            Map<GoodsType, Integer> consumedInventory = new EnumMap<>(GoodsType.class);
-            Map<GoodsType, Double> consumptionRates = new EnumMap<>(GoodsType.class);
-            Map<GoodsType, Integer> totalConsumed = new EnumMap<>(GoodsType.class);
-            for (GoodsType goodsType : facility.getConsumedGoods()) {
-                consumedInventory.put(goodsType, facility.getConsumedInventoryAmount(goodsType));
-                consumptionRates.put(goodsType, facility.getConsumptionRatePerSecond(goodsType));
-                totalConsumed.put(goodsType, facility.getTotalConsumedAmount(goodsType));
-            }
-
-            Map<GoodsType, Double> productionRates = new EnumMap<>(GoodsType.class);
-            for (GoodsType goodsType : facility.getProducedGoods()) {
-                productionRates.put(goodsType, facility.getProductionRatePerSecond(goodsType));
-            }
-
-            facilityStates.add(new FacilityState(
-                    facility.getStartX(),
-                    facility.getStartY(),
-                    facility.getWidth(),
-                    facility.getHeight(),
-                    facility.getName(),
-                    Set.copyOf(facility.getProducedGoods()),
-                    Set.copyOf(facility.getConsumedGoods()),
-                    Map.copyOf(facility.getStoredGoodsSnapshot()),
-                    Map.copyOf(consumedInventory),
-                    Map.copyOf(productionRates),
-                    Map.copyOf(consumptionRates),
-                    Map.copyOf(totalConsumed)));
-        }
-
-        return new SavedGameState(
-                width,
-                height,
-                tiles,
-                roads,
-                new ArrayList<>(stopStatesById.values()),
-                garageStates,
-                cityStates,
-                facilityStates,
-                routeStates,
-                player.getMoney(),
-                simulationRunning,
-                normalizeSimulationSpeed(simulationSpeedMultiplier));
-    }
-
-    private TileState captureTileState(Tile tile) {
-        if (tile instanceof BridgeTile bridgeTile) {
-            WaterTile originalWaterTile = bridgeTile.getOriginalWaterTile();
-            return new TileState(
-                    TileType.BRIDGE,
-                    false,
-                    bridgeTile.getBridgeType(),
-                    bridgeTile.getSpanLength(),
-                    originalWaterTile != null && originalWaterTile.isRiver());
-        }
-        if (tile instanceof WaterTile waterTile) {
-            return new TileState(TileType.WATER, waterTile.isRiver(), null, 1, false);
-        }
-        return new TileState(tile != null ? tile.getTileType() : TileType.PLAIN, false, null, 1, false);
-    }
-
-    private StopState captureStopState(Stop stop) {
-        return new StopState(
-                stop.getId(),
-                stop.getName(),
-                stop.getPositionX(),
-                stop.getPositionY(),
-                stop.getType());
-    }
-
-    private GameMap restoreGameMap(SavedGameState state) {
-        GameMap map = new GameMap(state.width(), state.height());
-
-        for (int y = 0; y < state.height(); y++) {
-            for (int x = 0; x < state.width(); x++) {
-                map.setTile(x, y, createTileFromState(state.tiles()[y][x], x, y));
-            }
-        }
-
-        for (int y = 0; y < state.height(); y++) {
-            for (int x = 0; x < state.width(); x++) {
-                if (state.roads()[y][x] && map.canBuildRoad(x, y)) {
-                    map.buildRoad(x, y);
-                }
-            }
-        }
-
-        for (CityState cityState : state.cities()) {
-            map.addCity(createCityFromState(cityState));
-        }
-
-        for (FacilityState facilityState : state.facilities()) {
-            map.addFacility(createFacilityFromState(facilityState));
-        }
-
-        List<Garage> restoredGarages = new ArrayList<>();
-        List<GarageState> restoredGarageStates = new ArrayList<>();
-        for (GarageState garageState : state.garages()) {
-            if (!map.canPlaceGarage(garageState.x(), garageState.y())) {
-                continue;
-            }
-
-            Garage garage = new Garage(
-                    garageState.name(),
-                    garageState.x(),
-                    garageState.y(),
-                    garageState.capacity());
-
-            map.placeGarage(garage);
-            restoredGarages.add(garage);
-            restoredGarageStates.add(garageState);
-        }
-
-        Map<String, Stop> stopById = new HashMap<>();
-        for (StopState stopState : state.stops()) {
-            Stop stop = createStopFromState(stopState);
-            map.addStop(stop);
-            stopById.put(stop.getId(), stop);
-        }
-
-        Map<String, Route> routeById = new HashMap<>();
-        for (RouteState routeState : state.routes()) {
-            Route route = createRouteFromState(routeState, stopById, map);
-            map.addRoute(route);
-            routeById.put(route.getId(), route);
-        }
-
-        for (int i = 0; i < restoredGarages.size(); i++) {
-            Garage garage = restoredGarages.get(i);
-            GarageState garageState = restoredGarageStates.get(i);
-            for (VehicleState vehicleState : garageState.vehicles()) {
-                if (!garage.canAcceptVehicle()) {
-                    break;
-                }
-                Vehicle vehicle = createVehicleFromState(vehicleState);
-                vehicle.setHomeGarage(vehicleState.homeGarageX(), vehicleState.homeGarageY());
-                if (vehicleState.assignedRouteId() != null) {
-                    Route assignedRoute = routeById.get(vehicleState.assignedRouteId());
-                    if (assignedRoute != null) {
-                        vehicle.setAssignedRoute(assignedRoute);
-                        int stopIndex = Math.max(0, Math.min(vehicleState.vehicleStopIndex(), assignedRoute.getStopCount() - 1));
-                        vehicle.setVehicleStopIndex(stopIndex);
-                        vehicle.setRouteDirection(vehicleState.routeDirection());
-                        vehicle.setDwellTimeRemaining(vehicleState.dwellTimeRemaining());
-                        vehicle.setReturningToGarage(vehicleState.returningToGarage());
-                    }
-                }
-                garage.addVehicle(vehicle);
-            }
-        }
-
-        return map;
-    }
-
-    private City createCityFromState(CityState state) {
-        City city = new City(state.startX(), state.startY(), state.width(), state.height(), state.name());
-        for (Map.Entry<GoodsType, Integer> entry : state.maxDemandProfile().entrySet()) {
-            city.setMaxDemandFor(entry.getKey(), entry.getValue());
-        }
-        for (Map.Entry<GoodsType, Integer> entry : state.demandProfile().entrySet()) {
-            city.setDemandFor(entry.getKey(), entry.getValue());
-        }
-        for (Map.Entry<GoodsType, Double> entry : state.demandIncreaseRatePerSecond().entrySet()) {
-            city.setDemandIncreaseRatePerSecond(entry.getKey(), entry.getValue());
-        }
-        return city;
-    }
-
-    private IndustrialFacility createFacilityFromState(FacilityState state) {
-        IndustrialFacility facility = new IndustrialFacility(
-                state.startX(),
-                state.startY(),
-                state.width(),
-                state.height(),
-                state.name(),
-                state.producedGoods(),
-                state.consumedGoods());
-
-        for (Map.Entry<GoodsType, Double> entry : state.productionRatePerSecond().entrySet()) {
-            facility.setProductionRatePerSecond(entry.getKey(), entry.getValue());
-        }
-        for (Map.Entry<GoodsType, Double> entry : state.consumptionRatePerSecond().entrySet()) {
-            facility.setConsumptionRatePerSecond(entry.getKey(), entry.getValue());
-        }
-        for (Map.Entry<GoodsType, Integer> entry : state.storedGoods().entrySet()) {
-            facility.setStoredAmount(entry.getKey(), entry.getValue());
-        }
-        for (Map.Entry<GoodsType, Integer> entry : state.consumedGoodsInventory().entrySet()) {
-            facility.setConsumedInventoryAmount(entry.getKey(), entry.getValue());
-        }
-        return facility;
-    }
-
-    private Route createRouteFromState(RouteState state, Map<String, Stop> stopById, GameMap map) {
-        Route route = new Route(state.id(), state.name(), state.isCircular());
-        for (StopState stopState : state.stops()) {
-            Stop stop = stopById.get(stopState.id());
-            if (stop == null) {
-                stop = createStopFromState(stopState);
-                map.addStop(stop);
-                stopById.put(stop.getId(), stop);
-            }
-            route.addStop(stop);
-        }
-        return route;
-    }
-
-    private Stop createStopFromState(StopState state) {
-        return new Stop(state.id(), state.name(), state.positionX(), state.positionY(), state.type());
-    }
-
-    private Tile createTileFromState(TileState tileState, int x, int y) {
-        if (tileState == null || tileState.tileType() == null) {
-            return new PlainTile(x, y);
-        }
-
-        return switch (tileState.tileType()) {
-            case PLAIN -> new PlainTile(x, y);
-            case FOREST -> new ForestTile(x, y);
-            case WATER -> {
-                WaterTile waterTile = new WaterTile(x, y);
-                waterTile.setIsRiver(tileState.waterRiver());
-                yield waterTile;
-            }
-            case BRIDGE -> {
-                WaterTile originalWaterTile = new WaterTile(x, y);
-                originalWaterTile.setIsRiver(tileState.bridgeOriginalWaterRiver());
-                BridgeType bridgeType = tileState.bridgeType() != null ? tileState.bridgeType() : BridgeType.STONE;
-                int spanLength = Math.max(1, tileState.bridgeSpanLength());
-                yield new BridgeTile(x, y, bridgeType, originalWaterTile, spanLength);
-            }
-        };
-    }
-
-    private Vehicle createVehicleFromState(VehicleState vehicleState) {
-        Vehicle vehicle;
-        if (vehicleState.type() == VehicleType.BUS) {
-            vehicle = new Bus(vehicleState.id(), vehicleState.positionX(), vehicleState.positionY());
-        } else {
-            vehicle = new Truck(vehicleState.id(), vehicleState.positionX(), vehicleState.positionY());
-        }
-
-        vehicle.setPosition(vehicleState.positionX(), vehicleState.positionY());
-        vehicle.setHomeGarage(vehicleState.homeGarageX(), vehicleState.homeGarageY());
-        vehicle.setStatus(vehicleState.status() != null ? vehicleState.status() : VehicleStatus.IDLE);
-
-        int clampedLoad = Math.max(0, Math.min(vehicle.getCapacity(), vehicleState.currentLoad()));
-        if (vehicleState.cargoType() != null) {
-            vehicle.loadCargo(vehicleState.cargoType(), clampedLoad);
-        } else {
-            vehicle.setCurrentLoad(clampedLoad);
-        }
-        return vehicle;
-    }
-
     private void stopActiveSimulationEngine() {
         if (activeSimulationEngine != null) {
             activeSimulationEngine.stop();
@@ -1505,108 +1150,4 @@ public class MainApp extends Application {
         launch();
     }
 
-        public static record SavedGameState(
-            int width,
-            int height,
-            TileState[][] tiles,
-            boolean[][] roads,
-            List<StopState> stops,
-            List<GarageState> garages,
-            List<CityState> cities,
-            List<FacilityState> facilities,
-            List<RouteState> routes,
-            double playerMoney,
-            boolean simulationRunning,
-            int simulationSpeedMultiplier
-        ) implements Serializable {
-            private static final long serialVersionUID = 1L;
-        }
-
-        public static record TileState(
-            TileType tileType,
-            boolean waterRiver,
-            BridgeType bridgeType,
-            int bridgeSpanLength,
-            boolean bridgeOriginalWaterRiver
-        ) implements Serializable {
-            private static final long serialVersionUID = 1L;
-        }
-
-        public static record CityState(
-            int startX,
-            int startY,
-            int width,
-            int height,
-            String name,
-            Map<GoodsType, Integer> demandProfile,
-            Map<GoodsType, Integer> maxDemandProfile,
-            Map<GoodsType, Double> demandIncreaseRatePerSecond
-        ) implements Serializable {
-            private static final long serialVersionUID = 1L;
-        }
-
-        public static record FacilityState(
-            int startX,
-            int startY,
-            int width,
-            int height,
-            String name,
-            Set<GoodsType> producedGoods,
-            Set<GoodsType> consumedGoods,
-            Map<GoodsType, Integer> storedGoods,
-            Map<GoodsType, Integer> consumedGoodsInventory,
-            Map<GoodsType, Double> productionRatePerSecond,
-            Map<GoodsType, Double> consumptionRatePerSecond,
-            Map<GoodsType, Integer> totalConsumedGoods
-        ) implements Serializable {
-            private static final long serialVersionUID = 1L;
-        }
-
-        public static record RouteState(
-            String id,
-            String name,
-            boolean isCircular,
-            List<StopState> stops
-        ) implements Serializable {
-            private static final long serialVersionUID = 1L;
-        }
-
-        public static record StopState(
-            String id,
-            String name,
-            double positionX,
-            double positionY,
-            StopType type
-        ) implements Serializable {
-            private static final long serialVersionUID = 1L;
-        }
-
-        public static record GarageState(
-            String name,
-            int x,
-            int y,
-            int capacity,
-            List<VehicleState> vehicles
-        ) implements Serializable {
-            private static final long serialVersionUID = 1L;
-        }
-
-        public static record VehicleState(
-            String id,
-            VehicleType type,
-            double positionX,
-            double positionY,
-            VehicleStatus status,
-            int currentLoad,
-            GoodsType cargoType,
-            String assignedRouteId,
-            int vehicleStopIndex,
-            double dwellTimeRemaining,
-            int routeDirection,
-            double homeGarageX,
-            double homeGarageY,
-            boolean returningToGarage
-        ) implements Serializable {
-            private static final long serialVersionUID = 1L;
-        }
 }

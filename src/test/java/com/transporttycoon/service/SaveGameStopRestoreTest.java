@@ -5,19 +5,22 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import com.transporttycoon.MainApp;
 import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.map.GameMap;
 import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
+import com.transporttycoon.model.save.GarageState;
+import com.transporttycoon.model.save.RouteState;
+import com.transporttycoon.model.save.SavedGameState;
+import com.transporttycoon.model.save.StopState;
+import com.transporttycoon.model.save.TileState;
 import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
 import com.transporttycoon.service.SaveGamePersistence.SaveStatus;
@@ -35,10 +38,10 @@ class SaveGameStopRestoreTest {
         map.addStop(manualStop);
         map.addRoute(route);
 
-        MainApp.SavedGameState state = capture(map);
+        SavedGameState state = capture(map);
 
         Set<String> savedStopIds = state.stops().stream()
-                .map(MainApp.StopState::id)
+                .map(StopState::id)
                 .collect(java.util.stream.Collectors.toSet());
         assertEquals(Set.of("manual-1", "route-only-1"), savedStopIds);
         assertEquals(2, state.routes().get(0).stops().size());
@@ -46,9 +49,9 @@ class SaveGameStopRestoreTest {
 
     @Test
     void restoredStandaloneStopsAreVisibleOnMapWithCoordinatesNameAndType() throws Exception {
-        MainApp.StopState manualStop = new MainApp.StopState(
+        StopState manualStop = new StopState(
                 "manual-1", "Manual Stop", 1.0, 2.0, StopType.NEUTRAL);
-        MainApp.StopState generatedStop = new MainApp.StopState(
+        StopState generatedStop = new StopState(
                 "generated-1", "Generated City Stop", 3.0, 2.0, StopType.DEMAND);
 
         GameMap restored = restore(stateWithStops(
@@ -75,9 +78,9 @@ class SaveGameStopRestoreTest {
 
     @Test
     void restoredRouteUsesTheSameStopObjectsRegisteredOnTheMap() throws Exception {
-        MainApp.StopState firstStop = new MainApp.StopState("stop-a", "A", 0.0, 1.0, StopType.SUPPLY);
-        MainApp.StopState secondStop = new MainApp.StopState("stop-b", "B", 2.0, 1.0, StopType.DEMAND);
-        MainApp.RouteState route = new MainApp.RouteState(
+        StopState firstStop = new StopState("stop-a", "A", 0.0, 1.0, StopType.SUPPLY);
+        StopState secondStop = new StopState("stop-b", "B", 2.0, 1.0, StopType.DEMAND);
+        RouteState route = new RouteState(
                 "route-1",
                 "A to B",
                 true,
@@ -104,9 +107,9 @@ class SaveGameStopRestoreTest {
 
     @Test
     void routeReferencingMissingStopFailsSafely() {
-        MainApp.StopState savedStop = new MainApp.StopState("stop-a", "A", 0.0, 1.0, StopType.SUPPLY);
-        MainApp.StopState missingStop = new MainApp.StopState("missing", "Missing", 2.0, 1.0, StopType.DEMAND);
-        MainApp.RouteState brokenRoute = new MainApp.RouteState(
+        StopState savedStop = new StopState("stop-a", "A", 0.0, 1.0, StopType.SUPPLY);
+        StopState missingStop = new StopState("missing", "Missing", 2.0, 1.0, StopType.DEMAND);
+        RouteState brokenRoute = new RouteState(
                 "route-1",
                 "Broken Route",
                 false,
@@ -124,7 +127,7 @@ class SaveGameStopRestoreTest {
 
     @Test
     void invalidStopCoordinateFailsSafely() {
-        MainApp.StopState outsideMap = new MainApp.StopState(
+        StopState outsideMap = new StopState(
                 "outside", "Outside", 99.0, 1.0, StopType.NEUTRAL);
 
         SaveGameException exception = assertThrows(
@@ -139,16 +142,16 @@ class SaveGameStopRestoreTest {
 
     @Test
     void restoredStopAtGarageCoordinateDoesNotPreventGarageRestore() throws Exception {
-        MainApp.StopState garageStop = new MainApp.StopState(
+        StopState garageStop = new StopState(
                 "garage-stop", "Garage Stop", 0.0, 0.0, StopType.NEUTRAL);
-        MainApp.SavedGameState base = stateWithStops(List.of(garageStop), List.of());
-        MainApp.SavedGameState state = new MainApp.SavedGameState(
+        SavedGameState base = stateWithStops(List.of(garageStop), List.of());
+        SavedGameState state = new SavedGameState(
                 base.width(),
                 base.height(),
                 base.tiles(),
                 base.roads(),
                 base.stops(),
-                List.of(new MainApp.GarageState("Main Garage", 0, 0, 5, List.of())),
+                List.of(new GarageState("Main Garage", 0, 0, 5, List.of())),
                 base.cities(),
                 base.facilities(),
                 base.routes(),
@@ -164,11 +167,11 @@ class SaveGameStopRestoreTest {
         assertEquals("Main Garage", garage.getName());
     }
 
-    private MainApp.SavedGameState stateWithStops(
-            List<MainApp.StopState> stops,
-            List<MainApp.RouteState> routes) {
-        MainApp.TileState plain = new MainApp.TileState(TileType.PLAIN, false, null, 1, false);
-        MainApp.TileState[][] tiles = new MainApp.TileState[][] {
+    private SavedGameState stateWithStops(
+            List<StopState> stops,
+            List<RouteState> routes) {
+        TileState plain = new TileState(TileType.PLAIN, false, null, 1, false);
+        TileState[][] tiles = new TileState[][] {
                 { plain, plain, plain, plain },
                 { plain, plain, plain, plain },
                 { plain, plain, plain, plain }
@@ -178,7 +181,7 @@ class SaveGameStopRestoreTest {
                 { false, false, false, false },
                 { false, false, false, false }
         };
-        return new MainApp.SavedGameState(
+        return new SavedGameState(
                 4,
                 3,
                 tiles,
@@ -193,21 +196,12 @@ class SaveGameStopRestoreTest {
                 1);
     }
 
-    private MainApp.SavedGameState capture(GameMap map) throws Exception {
-        Method capture = MainApp.class.getDeclaredMethod(
-                "captureGameState",
-                GameMap.class,
-                Player.class,
-                boolean.class,
-                int.class);
-        capture.setAccessible(true);
-        return (MainApp.SavedGameState) capture.invoke(new MainApp(), map, new Player(1000.0), false, 1);
+    private SavedGameState capture(GameMap map) {
+        return new SaveGameStateCaptureService().capture(map, new Player(1000.0), false, 1);
     }
 
-    private GameMap restore(MainApp.SavedGameState state) throws Exception {
+    private GameMap restore(SavedGameState state) throws Exception {
         SaveGameStateValidator.validate(state);
-        Method restore = MainApp.class.getDeclaredMethod("restoreGameMap", MainApp.SavedGameState.class);
-        restore.setAccessible(true);
-        return (GameMap) restore.invoke(new MainApp(), state);
+        return new SaveGameRestoreService().restoreGameMap(state);
     }
 }

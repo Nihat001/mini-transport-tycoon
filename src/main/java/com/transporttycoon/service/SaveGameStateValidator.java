@@ -2,7 +2,13 @@ package com.transporttycoon.service;
 
 import java.util.Set;
 
-import com.transporttycoon.MainApp;
+import com.transporttycoon.model.save.CityState;
+import com.transporttycoon.model.save.FacilityState;
+import com.transporttycoon.model.save.GarageState;
+import com.transporttycoon.model.save.RouteState;
+import com.transporttycoon.model.save.SavedGameState;
+import com.transporttycoon.model.save.StopState;
+import com.transporttycoon.model.save.VehicleState;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
 import com.transporttycoon.service.SaveGamePersistence.SaveStatus;
 
@@ -15,7 +21,7 @@ public final class SaveGameStateValidator {
     private SaveGameStateValidator() {
     }
 
-    public static void validate(MainApp.SavedGameState state) throws SaveGameException {
+    public static void validate(SavedGameState state) throws SaveGameException {
         if (state == null) {
             throw new SaveGameException(
                     SaveStatus.INVALID,
@@ -92,13 +98,13 @@ public final class SaveGameStateValidator {
     }
 
     private static Set<String> validateStops(
-            Iterable<MainApp.StopState> stops,
+            Iterable<StopState> stops,
             String context,
             int mapWidth,
             int mapHeight,
             boolean rejectDuplicateIds) throws SaveGameException {
         Set<String> ids = new java.util.HashSet<>();
-        for (MainApp.StopState stop : stops) {
+        for (StopState stop : stops) {
             if (stop == null || stop.id() == null || stop.id().isBlank()) {
                 throw new SaveGameException(
                         SaveStatus.INVALID,
@@ -136,11 +142,11 @@ public final class SaveGameStateValidator {
     }
 
     private static void validateRoutes(
-            Iterable<MainApp.RouteState> routes,
+            Iterable<RouteState> routes,
             Set<String> savedStopIds,
             int mapWidth,
             int mapHeight) throws SaveGameException {
-        for (MainApp.RouteState route : routes) {
+        for (RouteState route : routes) {
             if (route == null || route.id() == null || route.id().isBlank()) {
                 throw new SaveGameException(
                         SaveStatus.INVALID,
@@ -154,7 +160,7 @@ public final class SaveGameStateValidator {
                         "routeId=" + route.id());
             }
             validateStops(route.stops(), "route stop", mapWidth, mapHeight, false);
-            for (MainApp.StopState stop : route.stops()) {
+            for (StopState stop : route.stops()) {
                 if (!savedStopIds.contains(stop.id())) {
                     throw new SaveGameException(
                             SaveStatus.INVALID,
@@ -166,17 +172,17 @@ public final class SaveGameStateValidator {
     }
 
     private static void validateGaragesAndVehicles(
-            Iterable<MainApp.GarageState> garages,
-            Iterable<MainApp.RouteState> routes) throws SaveGameException {
+            Iterable<GarageState> garages,
+            Iterable<RouteState> routes) throws SaveGameException {
         Set<String> routeIds = routeIds(routes);
-        for (MainApp.GarageState garage : garages) {
+        for (GarageState garage : garages) {
             if (garage == null || garage.name() == null || garage.name().isBlank() || garage.vehicles() == null) {
                 throw new SaveGameException(
                         SaveStatus.INVALID,
                         "This save has incomplete garage data.",
                         "Garage or vehicle list is missing");
             }
-            for (MainApp.VehicleState vehicle : garage.vehicles()) {
+            for (VehicleState vehicle : garage.vehicles()) {
                 if (vehicle == null || vehicle.id() == null || vehicle.id().isBlank() || vehicle.type() == null) {
                     throw new SaveGameException(
                             SaveStatus.INVALID,
@@ -199,9 +205,9 @@ public final class SaveGameStateValidator {
         }
     }
 
-    private static Set<String> routeIds(Iterable<MainApp.RouteState> routes) {
+    private static Set<String> routeIds(Iterable<RouteState> routes) {
         Set<String> ids = new java.util.HashSet<>();
-        for (MainApp.RouteState route : routes) {
+        for (RouteState route : routes) {
             if (route != null && route.id() != null) {
                 ids.add(route.id());
             }
@@ -209,8 +215,8 @@ public final class SaveGameStateValidator {
         return ids;
     }
 
-    private static void validateCities(Iterable<MainApp.CityState> cities) throws SaveGameException {
-        for (MainApp.CityState city : cities) {
+    private static void validateCities(Iterable<CityState> cities) throws SaveGameException {
+        for (CityState city : cities) {
             if (city == null || city.name() == null || city.name().isBlank()
                     || city.demandProfile() == null
                     || city.maxDemandProfile() == null
@@ -223,8 +229,8 @@ public final class SaveGameStateValidator {
         }
     }
 
-    private static void validateFacilities(Iterable<MainApp.FacilityState> facilities) throws SaveGameException {
-        for (MainApp.FacilityState facility : facilities) {
+    private static void validateFacilities(Iterable<FacilityState> facilities) throws SaveGameException {
+        for (FacilityState facility : facilities) {
             if (facility == null || facility.name() == null || facility.name().isBlank()
                     || facility.producedGoods() == null
                     || facility.consumedGoods() == null
