@@ -78,8 +78,8 @@ public final class SaveGameStateValidator {
                     "This save is missing required world objects.",
                     "One or more world object lists are null");
         }
-        validateStops(state.stops(), "stop");
-        validateRoutes(state.routes());
+        Set<String> savedStopIds = validateStops(state.stops(), "stop", state.width(), state.height(), true);
+        validateRoutes(state.routes(), savedStopIds, state.width(), state.height());
         validateGaragesAndVehicles(state.garages(), state.routes());
         validateCities(state.cities());
         validateFacilities(state.facilities());
@@ -91,7 +91,13 @@ public final class SaveGameStateValidator {
         }
     }
 
-    private static void validateStops(Iterable<MainApp.StopState> stops, String context) throws SaveGameException {
+    private static Set<String> validateStops(
+            Iterable<MainApp.StopState> stops,
+            String context,
+            int mapWidth,
+            int mapHeight,
+            boolean rejectDuplicateIds) throws SaveGameException {
+        Set<String> ids = new java.util.HashSet<>();
         for (MainApp.StopState stop : stops) {
             if (stop == null || stop.id() == null || stop.id().isBlank()) {
                 throw new SaveGameException(
@@ -105,10 +111,35 @@ public final class SaveGameStateValidator {
                         "This save has incomplete " + context + " data.",
                         "stopId=" + stop.id());
             }
+            if (rejectDuplicateIds && !ids.add(stop.id())) {
+                throw new SaveGameException(
+                        SaveStatus.INVALID,
+                        "This save has duplicate stop identifiers.",
+                        "stopId=" + stop.id());
+            }
+            if (!Double.isFinite(stop.positionX()) || !Double.isFinite(stop.positionY())) {
+                throw new SaveGameException(
+                        SaveStatus.INVALID,
+                        "This save has invalid " + context + " coordinates.",
+                        "stopId=" + stop.id() + ", x=" + stop.positionX() + ", y=" + stop.positionY());
+            }
+            int tileX = (int) Math.floor(stop.positionX());
+            int tileY = (int) Math.floor(stop.positionY());
+            if (tileX < 0 || tileX >= mapWidth || tileY < 0 || tileY >= mapHeight) {
+                throw new SaveGameException(
+                        SaveStatus.INVALID,
+                        "This save has a " + context + " outside the map.",
+                        "stopId=" + stop.id() + ", x=" + stop.positionX() + ", y=" + stop.positionY());
+            }
         }
+        return ids;
     }
 
-    private static void validateRoutes(Iterable<MainApp.RouteState> routes) throws SaveGameException {
+    private static void validateRoutes(
+            Iterable<MainApp.RouteState> routes,
+            Set<String> savedStopIds,
+            int mapWidth,
+            int mapHeight) throws SaveGameException {
         for (MainApp.RouteState route : routes) {
             if (route == null || route.id() == null || route.id().isBlank()) {
                 throw new SaveGameException(
@@ -122,7 +153,15 @@ public final class SaveGameStateValidator {
                         "This save has incomplete route data.",
                         "routeId=" + route.id());
             }
-            validateStops(route.stops(), "route stop");
+            validateStops(route.stops(), "route stop", mapWidth, mapHeight, false);
+            for (MainApp.StopState stop : route.stops()) {
+                if (!savedStopIds.contains(stop.id())) {
+                    throw new SaveGameException(
+                            SaveStatus.INVALID,
+                            "This save has a route referencing a missing stop.",
+                            "routeId=" + route.id() + ", stopId=" + stop.id());
+                }
+            }
         }
     }
 
