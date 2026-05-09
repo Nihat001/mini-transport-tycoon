@@ -50,6 +50,10 @@ public class SaveGameDialog extends Stage {
     public SaveGameDialog(Stage owner,
                          List<String> existingSaveNames,
                          Consumer<String> onSaveConfirmed) {
+        if (owner == null || onSaveConfirmed == null) {
+            throw new IllegalArgumentException("Owner and callback cannot be null");
+        }
+
         initOwner(owner);
         initModality(Modality.APPLICATION_MODAL);
         setTitle("Save Game");

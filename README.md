@@ -23,7 +23,7 @@ passengers, and manages company money.
 - Bankruptcy/game-over handling when the player's money reaches zero.
 - Minimap with map overview, viewport indicator, vehicles, roads, and important locations.
 - 2.5D/isometric-style map rendering with tile, city, facility, road, stop, garage, and vehicle visuals.
-- In-memory save/load during the current application session.
+- MySQL-backed save/load with selectable saved games.
 - JUnit tests and a GitLab CI pipeline that runs Maven tests.
 
 ## Implemented Milestone 4 Features
@@ -52,16 +52,38 @@ Construction costs are increased due to the complexity of bridge engineering. Sp
 
 ## Current Known Limitations
 
-- Save/load is currently in-memory only and does not survive restarting the application.
-- Corrupted disk save handling is planned for Milestone 4, together with real disk persistence.
-- Full persistence restore tests are planned for Milestone 4.
+- Save/load requires a local MySQL database named `transport_tycoon`.
 - Some gameplay balancing, UI polish, and final demo stabilization remain for Milestone 4.
 
 ## Requirements
 
 - Java 17 or newer.
 - Maven.
+- MySQL 8.x or compatible.
 - JavaFX dependencies are handled by Maven through `pom.xml`.
+
+## Database Setup
+
+Create the database before running the game:
+
+```sql
+CREATE DATABASE transport_tycoon CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+The app creates its save/load tables automatically on startup when the configured
+database user has permission to create tables.
+
+Connection settings are read from environment variables:
+
+```text
+MTT_DB_URL=jdbc:mysql://localhost:3306/transport_tycoon
+MTT_DB_USER=root
+MTT_DB_PASSWORD=
+```
+
+`MTT_DB_URL` defaults to `jdbc:mysql://localhost:3306/transport_tycoon`,
+`MTT_DB_USER` defaults to `root`, and the password defaults to empty. Do not
+commit real passwords; use local environment variables or an ignored `.env` file.
 
 ## How to Run
 
@@ -109,7 +131,27 @@ costs charged when vehicles arrive at route stops.
 9. Start the simulation and choose a speed.
 10. Observe vehicle movement, loading/unloading, delivery income, costs, and money changes.
 11. Use the minimap to inspect the world and jump around the map.
-12. Try save/load from the menu during the same app session.
+12. Use **Save Game** from the file menu, close and restart the app, then use **Load Game** to select the saved game from the database-backed list.
+
+## Save/Load
+
+Saved games are stored in relational MySQL tables, including `save_games`,
+`player_state`, `simulation_state`, `map_tiles`, `roads`, `cities`,
+`city_demands`, `facilities`, `facility_goods`, `stops`, `garages`,
+`vehicles`, `routes`, and `route_stops`.
+
+To verify save/load after restart:
+
+1. Start MySQL and create the `transport_tycoon` database.
+2. Set `MTT_DB_URL`, `MTT_DB_USER`, and `MTT_DB_PASSWORD` as needed.
+3. Run `mvn clean javafx:run`.
+4. Start a game, build or change some state, and choose **Save Game**.
+5. Close the whole application.
+6. Run `mvn clean javafx:run` again.
+7. Choose **Load Game**, select the saved game from the list, and load it.
+
+If the database is unavailable, the app shows a JavaFX error telling the user to
+check that MySQL is running and that database settings are correct.
 
 ## Project Structure
 
@@ -130,9 +172,6 @@ expanded automated tests.
 
 ## Milestone 4 Planned Work
 
-- Real disk persistence for save/load.
-- Invalid or corrupted save file handling.
-- Persistence round-trip tests for map, economy, vehicles, routes, stops, and moving vehicle state.
 - Coverage reporting, with a focus on model coverage.
 - Final user documentation and demo guide.
 - Clean-code refactoring where it reduces risk and improves maintainability.
