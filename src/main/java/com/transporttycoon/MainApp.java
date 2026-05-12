@@ -426,18 +426,29 @@ public class MainApp extends Application {
         saveMenuItem.setOnAction(e -> {
             SaveGameDialog saveDialog = new SaveGameDialog(stage, loadExistingSaveNames(stage), saveName -> {
                 try {
+                    if (saveName == null || saveName.trim().isEmpty()) {
+                        infoPanel.setError("Save name cannot be empty");
+                        return;
+                    }
+                    if (saveName.trim().length() > 50) {
+                        infoPanel.setError("Save name too long (max 50 characters)");
+                        return;
+                    }
                     saveGamePersistence.save(
-                            saveName,
+                            saveName.trim(),
                             saveGameStateCaptureService.capture(
                                     gameMap,
                                     player,
                                     simulationRunning,
                                     speedController.getSpeedMultiplier()));
                     infoPanel.setError("");
-                    infoPanel.setStatus("Saved game: " + saveName);
+                    infoPanel.setStatus("Saved game: " + saveName.trim());
                 } catch (SaveGameException ex) {
                     infoPanel.setError("Could not save game: " + ex.getMessage());
                     showAlert(stage, Alert.AlertType.ERROR, "Save Game", "Save failed", ex.getMessage());
+                } catch (Exception ex) {
+                    infoPanel.setError("Unexpected error saving game: " + ex.getMessage());
+                    showAlert(stage, Alert.AlertType.ERROR, "Save Game", "Unexpected Error", "Failed to save: " + ex.getMessage());
                 }
             });
             saveDialog.showAndWait();
@@ -465,21 +476,6 @@ public class MainApp extends Application {
 
             simulationRunning = !simulationRunning;
             refreshSimulationDisplay.run();
-
-            // Provide status feedback through info panel
-            if (simulationRunning) {
-                infoPanel.setSuccess("Simulation started at " + speedController.getSpeedMultiplier() + "x speed");
-            } else {
-                infoPanel.setStatus("Simulation paused");
-            }
-        });
-
-        // Speed buttons with status feedback (M3-33)
-        speed1xButton.setOnAction(e -> {
-            if (gameOver.get()) {
-                return;
-            }
-            speedController.setSpeedMultiplier(1);
             refreshSpeedButtonStyles.run();
             refreshSimulationDisplay.run();
             if (simulationRunning) {
@@ -609,11 +605,12 @@ public class MainApp extends Application {
             }
             infoPanel.setSuccess("Built road at " + x + "," + y
                     + " (-$" + (long) Math.ceil(actualRoadCost) + ")");
-            return true;
-        };
-
         Set<String> roadDragVisitedTiles = new HashSet<>();
         java.util.function.BiFunction<Integer, Integer, Boolean> handleRoadDragTile = (x, y) -> {
+            // Validate coordinates to prevent crashes
+            if (!gameMap.isInsideBounds(x, y)) {
+                return false;
+            }
             if (currentTool != BuildTool.ROAD || gameOver.get()) {
                 return false;
             }
@@ -636,6 +633,12 @@ public class MainApp extends Application {
         mapView.setOnTileClick((x, y) -> {
             if (gameOver.get()) {
                 infoPanel.setError("Game Over: You are bankrupt.");
+                return;
+            }
+
+            // Validate coordinates to prevent crashes
+            if (!gameMap.isInsideBounds(x, y)) {
+                infoPanel.setError("Invalid coordinates: " + x + "," + y + " (outside map bounds)");
                 return;
             }
 
@@ -681,17 +684,25 @@ public class MainApp extends Application {
                         infoPanel.showGarageInfo(garage);
                         garageFound = true;
                         // Open the garage window for this specific garage
-                        Stage garageStage = new Stage();
-                        garageStage.setTitle(garage.getName());
-                        GaragePane garagePane = new GaragePane(garage, gameMap, player, () -> {
-                            refreshMoneyLabel.run();
-                            mapView.syncVehiclesFromGarages();
-                            refreshEconomyPanel.run();
-                            checkBankruptcy.run();
-                        }, garageStage);
-                        garageStage.setScene(new Scene(garagePane, 340, 420));
-                        garageStage.initOwner(stage);
-                        garageStage.show();
+                        try {
+                            Stage garageStage = new Stage();
+                            if (garage.getName() != null) {
+                                garageStage.setTitle(garage.getName());
+                            } else {
+                                garageStage.setTitle("Garage");
+                            }
+                            GaragePane garagePane = new GaragePane(garage, gameMap, player, () -> {
+                                refreshMoneyLabel.run();
+                                mapView.syncVehiclesFromGarages();
+                                refreshEconomyPanel.run();
+                                checkBankruptcy.run();
+                            }, garageStage);
+                            garageStage.setScene(new Scene(garagePane, 340, 420));
+                            garageStage.initOwner(stage);
+                            garageStage.show();
+                        } catch (Exception e) {
+                            infoPanel.setError("Failed to open garage: " + e.getMessage());
+                        }
                         break;
                     }
                 }
@@ -797,8 +808,17 @@ public class MainApp extends Application {
 
                 // Generate meaningful stop name based on adjacent city/facility
                 Object[] nameAndType = generateStopNameAndType(x, y, gameMap);
+                if (nameAndType == null || nameAndType.length < 2) {
+                    infoPanel.setError("Failed to generate stop name at " + x + "," + y);
+                    return;
+                }
                 String stopName = (String) nameAndType[0];
                 StopType stopType = (StopType) nameAndType[1];
+                
+                if (stopName == null || stopType == null) {
+                    infoPanel.setError("Invalid stop data at " + x + "," + y);
+                    return;
+                }
 
                 Stop newStop = new Stop("Stop_" + x + "_" + y, stopName, (double)x, (double)y, stopType);
                 gameMap.addStop(newStop);
@@ -822,7 +842,15 @@ public class MainApp extends Application {
                 }
 
                 BridgeTile bridge = (BridgeTile) gameMap.getTile(x, y);
+                if (bridge == null) {
+                    infoPanel.setError("Bridge data missing at " + x + "," + y);
+                    return;
+                }
                 BridgeType currentType = bridge.getBridgeType();
+                if (currentType == null) {
+                    infoPanel.setError("Bridge type missing at " + x + "," + y);
+                    return;
+                }
                 int spanLength = bridge.getSpanLength();
                 
                 if (!bridgeManager.canUpgradeBridge(x, y)) {
@@ -832,6 +860,10 @@ public class MainApp extends Application {
 
                 // Show upgrade dialog with span-aware cost
                 BridgeType nextType = bridgeManager.getNextBridgeType(currentType);
+                if (nextType == null) {
+                    infoPanel.setError("Cannot determine next upgrade level at " + x + "," + y);
+                    return;
+                }
                 double upgradeCost = bridgeManager.calculateUpgradeCost(currentType, nextType, spanLength);
 
                 Alert upgradeDialog = new Alert(Alert.AlertType.CONFIRMATION);
@@ -863,17 +895,6 @@ public class MainApp extends Application {
                         }
                         infoPanel.setSuccess("Upgraded bridge to " + nextType.getDisplayName() 
                             + " (-$" + (long) upgradeCost + ")");
-                    } catch (IllegalArgumentException e) {
-                        infoPanel.setError("Cannot upgrade: " + e.getMessage());
-                    }
-                }
-            }
-        });
-
-        // Right side panel with info panel and minimap
-        VBox rightPanel = new VBox(10);
-        rightPanel.setPadding(new Insets(10));
-        rightPanel.setStyle("-fx-background-color: #f5f5f5;");
         rightPanel.setPrefWidth(300);
         rightPanel.setMinWidth(280);
         rightPanel.getChildren().addAll(infoPanel, minimap);
@@ -985,12 +1006,22 @@ public class MainApp extends Application {
 
         LoadGameDialog loadDialog = new LoadGameDialog(stage, createLoadDialogItems(saves), selectedSave -> {
             try {
+                if (selectedSave == null) {
+                    showAlert(stage, Alert.AlertType.ERROR, "Load Game", "Invalid Selection", "No save file selected");
+                    return;
+                }
                 SavedGameState state = saveGamePersistence.loadById(selectedSave.id());
+                if (state == null) {
+                    showAlert(stage, Alert.AlertType.ERROR, "Load Game", "Corrupted Save", "Save file contains no data");
+                    return;
+                }
                 Scene loadedScene = createGameScene(stage, state, state.width(), state.height());
                 stage.setScene(loadedScene);
                 stage.setTitle("Mini Transport Tycoon - Game");
             } catch (SaveGameException e) {
                 showAlert(stage, Alert.AlertType.ERROR, "Load Game", "Could not load save", e.getMessage());
+            } catch (Exception e) {
+                showAlert(stage, Alert.AlertType.ERROR, "Load Game", "Unexpected Error", "Failed to load save: " + e.getMessage());
             }
         }, true);
         loadDialog.showAndWait();
@@ -1068,24 +1099,38 @@ public class MainApp extends Application {
      * Returns an array: [stopName (String), stopType (StopType)]
      */
     private Object[] generateStopNameAndType(int x, int y, GameMap map) {
+        if (map == null) {
+            return new Object[]{"Stop at (" + x + ", " + y + ")", StopType.NEUTRAL};
+        }
+        
         String stopName = "Stop at (" + x + ", " + y + ")";
         StopType stopType = StopType.NEUTRAL;
         
         // Check if adjacent to any city
-        for (City city : map.getCities()) {
-            if (isAdjacentTo(x, y, city.getStartX(), city.getStartY(), city.getWidth(), city.getHeight())) {
-                stopName = city.getName() + "'s Stop";
-                stopType = StopType.DEMAND;
-                break;
+        if (map.getCities() != null) {
+            for (City city : map.getCities()) {
+                if (city != null && isAdjacentTo(x, y, city.getStartX(), city.getStartY(), city.getWidth(), city.getHeight())) {
+                    String cityName = city.getName();
+                    if (cityName != null && !cityName.trim().isEmpty()) {
+                        stopName = cityName + "'s Stop";
+                        stopType = StopType.DEMAND;
+                        break;
+                    }
+                }
             }
         }
         
         // Check if adjacent to any facility (takes priority over city)
-        for (IndustrialFacility facility : map.getFacilities()) {
-            if (isAdjacentTo(x, y, facility.getStartX(), facility.getStartY(), facility.getWidth(), facility.getHeight())) {
-                stopName = facility.getName() + "'s Stop";
-                stopType = facility.getProducedGoods().isEmpty() ? StopType.DEMAND : StopType.SUPPLY;
-                break;
+        if (map.getFacilities() != null) {
+            for (IndustrialFacility facility : map.getFacilities()) {
+                if (facility != null && isAdjacentTo(x, y, facility.getStartX(), facility.getStartY(), facility.getWidth(), facility.getHeight())) {
+                    String facilityName = facility.getName();
+                    if (facilityName != null && !facilityName.trim().isEmpty()) {
+                        stopName = facilityName + "'s Stop";
+                        stopType = (facility.getProducedGoods() != null && !facility.getProducedGoods().isEmpty()) ? StopType.SUPPLY : StopType.DEMAND;
+                        break;
+                    }
+                }
             }
         }
         
@@ -1096,6 +1141,11 @@ public class MainApp extends Application {
      * Check if a point (x, y) is adjacent to a rectangular area.
      */
     private boolean isAdjacentTo(int x, int y, int startX, int startY, int width, int height) {
+        // Validate dimensions to prevent crashes
+        if (width <= 0 || height <= 0) {
+            return false;
+        }
+        
         // Check all 8 adjacent tiles
         for (int dx = -1; dx <= 1; dx++) {
             for (int dy = -1; dy <= 1; dy++) {
