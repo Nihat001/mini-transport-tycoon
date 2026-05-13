@@ -273,7 +273,7 @@ public class MainApp extends Application {
                 return;
             }
             infoPanel.showVehicleInfo(vehicle);
-            infoPanel.setError("");
+            infoPanel.setError(vehicle.getRouteErrorMessage());
         });
 
         RouteEconomyTracker routeEconomyTracker = new RouteEconomyTracker();
@@ -294,12 +294,10 @@ public class MainApp extends Application {
             (vehicle, stop, travelledDistanceTiles) ->
                     deliveryRewardConnector.onStopArrival(vehicle, stop, travelledDistanceTiles));
         movementUpdater.setOnNoPathFound(msg ->
-                Platform.runLater(() -> showAlert(
-                        stage,
-                        Alert.AlertType.WARNING,
-                        "No Path Found",
-                        "Vehicle cannot reach its destination",
-                        msg)));
+                Platform.runLater(() -> {
+                    infoPanel.setError(msg);
+                    infoPanel.setStatus("Route unreachable. Check road or bridge connections.");
+                }));
         SimulationSpeedController speedController = new SimulationSpeedController();
         if (initialState != null) {
             speedController.setSpeedMultiplier(normalizeSimulationSpeed(initialState.simulationSpeedMultiplier()));

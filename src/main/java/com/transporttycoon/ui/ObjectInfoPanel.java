@@ -168,6 +168,9 @@ public class ObjectInfoPanel extends VBox {
             info.append("\nStored Vehicles:\n");
             for (Vehicle vehicle : garage.getStoredVehicles()) {
                 info.append("• ").append(vehicle.getId()).append(" (").append(vehicle.getType()).append(")\n");
+                if (vehicle.hasRouteError()) {
+                    info.append("  Route problem: ").append(vehicle.getRouteErrorMessage()).append("\n");
+                }
             }
         }
 
@@ -285,6 +288,11 @@ public class ObjectInfoPanel extends VBox {
         info.append("ID: ").append(vehicle.getId()).append("\n");
         info.append("Type: ").append(vehicle.getType()).append("\n");
         info.append("Status: ").append(vehicle.getStatus()).append("\n\n");
+        if (vehicle.hasRouteError()) {
+            info.append("Route Status: Route unreachable\n");
+            info.append("Problem: ").append(vehicle.getRouteErrorMessage()).append("\n");
+            info.append("Fix: Check road or bridge connections between stops\n\n");
+        }
 
         info.append("Position: (").append(String.format("%.1f", vehicle.getPositionX()))
              .append(", ").append(String.format("%.1f", vehicle.getPositionY())).append(")\n");
