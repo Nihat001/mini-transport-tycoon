@@ -1,70 +1,49 @@
-# Mini Transport Tycoon / Transport Tycoon 2026
+# Mini Transport Tycoon
 
-Mini Transport Tycoon is a JavaFX tile-based transport and economy simulation game.
-The player builds a road transport network between cities and industrial facilities,
-places stops and garages, buys vehicles, assigns routes, transports goods and
-passengers, and manages company money.
+Mini Transport Tycoon is a Java/JavaFX transport management game inspired by classic Transport Tycoon-style gameplay. The player builds a road transport network between generated cities and industrial facilities, buys vehicles, assigns routes, transports goods and passengers, earns income, manages costs, and tries to avoid bankruptcy.
 
-## Implemented Milestone 3 Features
+The game uses a tile-based 2.5D/isometric map with roads, bridges, stops, garages, vehicles, a minimap, save/load support, simulation speed controls, and user-facing feedback for invalid actions.
 
-- Generated tile map with terrain and placed objects.
-- Map size options: 64x64, 128x128, 256x256, and 512x512.
-- Cities and industrial facilities with multi-tile footprints.
-- Terrain types: plain, forest, and water.
-- Road building with construction costs and placement restrictions.
-- River bridge building through the road tool with three bridge types (Wood, Stone, Steel).
-- Garages for buying and storing vehicles.
-- Stops for route pickup and delivery points.
-- Vehicles: truck and bus with multiple variants.
+## Main Features
+
+- New game flow with map size selection.
+- Procedural map generation with plains, forests, rivers/lakes, cities, and industrial facilities.
+- City and facility demand/supply gameplay for passengers and goods.
+- Road building with terrain and occupancy validation.
+- Bridge building and upgrades with three bridge types: wood, stone, and steel.
+- Stop placement for pickup and delivery points.
+- Garage placement and garage UI for vehicle management.
+- Truck and bus purchase with vehicle variants.
 - Route assignment from garage UI, including circular routes.
-- Continuous vehicle movement along road paths.
-- Goods and passenger loading, unloading, and delivery rewards.
-- Economy updates for money, construction costs, delivery income, and vehicle maintenance costs.
-- Bankruptcy/game-over handling when the player's money reaches zero.
-- Minimap with map overview, viewport indicator, vehicles, roads, and important locations.
-- 2.5D/isometric-style map rendering with tile, city, facility, road, stop, garage, and vehicle visuals.
-- Disk-backed save/load with selectable named saved games.
-- JUnit tests and a GitLab CI pipeline that runs Maven tests.
-
-## Implemented Milestone 4 Features
-
-- Vehicle variants with different speeds, capacities, and costs
-- Bridge types with different costs, speeds, and maximum distances
-- Steel production chain for economic depth
-
-## Bridge Types (M4-110)
-
-Three bridge types are available, each with different characteristics:
-
-| Bridge Type | Base Cost | Actual Cost | Speed | Max Distance |
-|-------------|-----------|-------------|-------|--------------|
-| Wooden      | 150 coins | 300 coins   | 0.9x  | 3 tiles      |
-| Stone       | 200 coins | 400 coins   | 1.0x  | 5 tiles      |
-| Steel       | 300 coins | 600 coins   | 1.1x  | 10 tiles     |
-
-**Note:** Actual cost = Base cost × 2.0 (bridge engineering multiplier)
-
-- **Wooden Bridges**: Budget option, slower crossing, limited range. Good for short crossings with tight budgets.
-- **Stone Bridges**: Balanced option, normal speed, medium range. Reliable choice for most situations.
-- **Steel Bridges**: Premium option, fastest crossing, longest range. Best for critical routes requiring speed.
-
-Construction costs are increased due to the complexity of bridge engineering. Speed modifiers affect vehicle crossing time. Maximum distance represents how far the bridge type can span (currently informational for future pathfinding optimization).
-
-## Current Known Limitations
-
-- Save/load uses local `.ttsave` files under the user's home directory.
-- Some gameplay balancing, UI polish, and final demo stabilization remain for Milestone 4.
+- Continuous vehicle movement along connected road/bridge paths.
+- Passenger and goods delivery with income, construction costs, running costs, maintenance, and bankruptcy handling.
+- Pause, normal speed, fast speed, and very fast simulation controls.
+- Minimap with viewport navigation.
+- Named save/load with selectable save files.
+- Clear feedback for invalid actions such as blocked placement, insufficient money, missing saves, corrupted saves, and unreachable routes.
+- JUnit tests, JaCoCo coverage, and GitLab CI build/test jobs.
 
 ## Requirements
 
-- Java 17 or newer.
-- Maven.
-- JavaFX dependencies are handled by Maven through `pom.xml`.
+- JDK 17 or newer.
+- Maven 3.8+.
+- Git, if cloning from the repository.
+- JavaFX dependencies are managed by Maven through `pom.xml`.
+
+The CI image uses Maven 3.9.9 with Eclipse Temurin 21, while the project source/target level is Java 17.
 
 ## How to Run
 
+From the project root:
+
 ```bash
 mvn clean javafx:run
+```
+
+To compile/package without launching the JavaFX app:
+
+```bash
+mvn clean package
 ```
 
 ## How to Run Tests
@@ -73,92 +52,116 @@ mvn clean javafx:run
 mvn test
 ```
 
-The GitLab CI pipeline is configured in `.gitlab-ci.yml` and runs Maven tests automatically.
+The project uses JUnit 5 and JaCoCo. After running tests, the local coverage report is generated at:
 
-## Coverage Report
-
-Run tests with coverage:
-
-```bash
-mvn test
+```text
+target/site/jacoco/index.html
 ```
 
-Open the local JaCoCo HTML report at `target/site/jacoco/index.html`.
+## Controls and How to Play
 
-In GitLab, check the pipeline job artifacts for the generated JaCoCo report.
+- Start from the main menu and choose **New Game**.
+- Select a map size. **Medium** is recommended for demos.
+- Pan the map with middle/secondary mouse drag, **W/A/S/D**, or arrow keys.
+- Click the minimap to jump the viewport.
+- Use the left toolbar to choose **Select Tool**, **Build Road**, **Build Garage**, **Build Stop**, **Demolish**, or **Upgrade Bridge**.
+- Click map tiles to build roads, bridges, stops, or garages depending on the selected tool.
+- Use **Select Tool** to inspect tiles, cities, facilities, garages, and vehicles.
+- Click a garage to open the garage UI.
+- Buy a vehicle from the garage.
+- Assign a route to a vehicle by adding at least two connected stops.
+- Use the top simulation controls to start, pause, or change speed.
+- Use **File > Save Game** and **File > Load Game** for persistence.
 
-## Route Economy Details
+## Basic Gameplay Flow
 
-The Object Info panel includes a `Route Economy Details` button. It opens a table
-showing route revenue, arrival running costs, deliveries, and net profit.
-Route profit is calculated from delivery revenue minus distance-based running
-costs charged when vehicles arrive at route stops.
+1. Start a new game.
+2. Choose a map size.
+3. Inspect nearby cities, facilities, water, and terrain.
+4. Build roads and bridges to connect useful locations.
+5. Place stops near cities or facilities.
+6. Build a garage on a valid empty land tile.
+7. Buy a truck or bus.
+8. Assign a route with connected stops.
+9. Start the simulation.
+10. Watch vehicles move, load/unload, and generate income.
+11. Monitor money, route economy, costs, and bankruptcy risk.
+12. Save or load the game as needed.
 
-## Basic Controls / Gameplay Flow
+## Save and Load
 
-1. Start the application.
-2. Choose **New Game** from the main menu.
-3. Select a map size.
-4. Inspect the generated map, cities, industrial facilities, terrain, and water.
-5. Use the toolbar to build roads and valid bridges.
-6. Place garages and stops.
-7. Click a garage with the Select tool, then buy a truck or bus.
-8. Assign a route to the vehicle from the garage UI.
-9. Start the simulation and choose a speed.
-10. Observe vehicle movement, loading/unloading, delivery income, costs, and money changes.
-11. Use the minimap to inspect the world and jump around the map.
-12. Use **Save Game** from the file menu, close and restart the app, then use **Load Game** to select the saved game from the disk-backed list.
+Open **File > Save Game** to create a named save. Open **File > Load Game** to choose an existing save from the visible list.
 
-## Save/Load
-
-Saved games are stored as `.ttsave` files in:
+Save files are stored as `.ttsave` files under:
 
 ```text
 ~/.mini-transport-tycoon/saves/
 ```
 
-The save folder is created automatically when saves are listed or written. Each
-save file stores a format version, the user-entered save name, and the captured
-game state needed to restore the map, terrain, roads, bridges, cities,
-facilities, stops, garages, vehicles, routes, player money, and simulation
-speed/running state.
-
-The Load Game dialog reads this folder, lists available saves by name and last
-modified time, and marks corrupted, unreadable, invalid, missing, or
-incompatible `.ttsave` files as not loadable without breaking the rest of the
-list.
-
-To verify save/load after restart:
-
-1. Run `mvn clean javafx:run`.
-2. Start a game, build or change some state, and choose **Save Game**.
-3. Enter a save name and confirm the save.
-4. Close the whole application.
-5. Run `mvn clean javafx:run` again.
-6. Choose **Load Game**, select the saved game from the list, and load it.
-7. Confirm that the map, money, routes, vehicles, and simulation state were restored.
+The save system stores the map, terrain, roads, bridges, cities, facilities, stops, garages, vehicles, routes, player money, simulation speed, and running state. Missing, unreadable, corrupted, invalid, or incompatible saves are shown as warnings/errors instead of crashing the game.
 
 ## Project Structure
 
-- `src/main/java/com/transporttycoon/model` - domain model classes for maps, tiles, roads, routes, stops, vehicles, garages, players, goods, cities, and facilities.
-- `src/main/java/com/transporttycoon/engine` - simulation systems such as movement, speed control, economy updates, demand updates, delivery reward connection, pathfinding, and bankruptcy checks.
-- `src/main/java/com/transporttycoon/service` - supporting services for map generation, stop placement, construction costs, and delivery income calculation.
-- `src/main/java/com/transporttycoon/ui` - JavaFX UI components including the main menu, map view, minimap, garage panel, save/load dialogs, route assignment, object info panel, and sprite loading.
-- `src/main/resources/assets` - image assets for tiles, roads, buildings, stops, and vehicles.
-- `src/test/java/com/transporttycoon` - JUnit tests for model, engine, service, and selected UI helper behavior.
+```text
+src/main/java/com/transporttycoon/
+  MainApp.java        JavaFX application entry point and main UI wiring
+  engine/             Simulation, movement, pathfinding, economy, demand, bankruptcy
+  model/              Domain model: map, tiles, roads, vehicles, facilities, routes, saves
+  service/            Application services: map generation, persistence, costs, income
+  ui/                 JavaFX views, dialogs, panels, minimap, map renderer, sprite loading
 
-## Milestone 3 Summary
+src/main/resources/assets/
+  Image assets for terrain, roads, bridges, buildings, stops, vehicles, and facilities
 
-Milestone 3 focused on bringing the prototype close to a playable transport
-simulation. The main work integrated generated maps, cities and facilities,
-roads and bridges, garages, stops, route assignment, continuous movement,
-delivery logic, economy updates, minimap navigation, 2.5D rendering, and
-expanded automated tests.
+src/test/java/
+  JUnit tests for model, engine, service, and selected UI helper behavior
 
-## Milestone 4 Planned Work
+docs/
+  User manual and final demo checklist
+```
 
-- Coverage reporting, with a focus on model coverage.
-- Final user documentation and demo guide.
-- Clean-code refactoring where it reduces risk and improves maintainability.
-- JavaDoc/API documentation pass for public and protected APIs.
-- Final demo stabilization and manual testing checklist.
+See also: [User Manual and Final Demo Checklist](docs/user-manual-and-demo-checklist.md).
+
+## Testing and CI
+
+The GitLab CI pipeline is defined in `.gitlab-ci.yml` and has two stages:
+
+- `maven-build`: runs `mvn -B clean compile`.
+- `maven-test`: runs `mvn -B test`, publishes JUnit reports, and stores the JaCoCo report artifact.
+
+Local test command:
+
+```bash
+mvn test
+```
+
+## Known Limitations
+
+- Some visual assets are simplified and optimized for readability rather than production art polish.
+- Very large maps may be heavier on weaker laptops.
+- Save/load supports the current saved game state model, but future gameplay extensions may require save format updates.
+- Advanced Transport Tycoon mechanics are simplified for the course project scope.
+- For live demos, use a tested map size and keep a prepared save file ready.
+
+## Final Demo Instructions
+
+- [ ] Start the application.
+- [ ] Choose **New Game**.
+- [ ] Select **Medium** map size.
+- [ ] Show the generated world: terrain, cities, facilities, forests, water, roads, and minimap.
+- [ ] Pan around the map and click the minimap.
+- [ ] Build a short road network.
+- [ ] Build a bridge over water if useful.
+- [ ] Place a stop near a city or facility.
+- [ ] Build a garage.
+- [ ] Buy a vehicle.
+- [ ] Assign a simple connected route.
+- [ ] Start the simulation.
+- [ ] Observe vehicle movement, loading/delivery, and economy changes.
+- [ ] Briefly show invalid action feedback, such as road on an occupied tile or invalid stop placement.
+- [ ] Save the game.
+- [ ] Load the saved game.
+- [ ] Confirm the game state is restored.
+- [ ] Finish with a stable running simulation.
+
+
