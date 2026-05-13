@@ -45,9 +45,8 @@ import com.transporttycoon.model.vehicle.Vehicle;
  * @see Vehicle
  * @see com.transporttycoon.model.map.GameMap
  * @see com.transporttycoon.model.player.Player
- * @see FR-08 Player can place garages on map
- * @see FR-09 Vehicles created in garage and may return for parking/maintenance
- * @see FR-10 Garage has capacity and contributes to maintenance costs
+ *
+ * <p>Related requirements: FR-08, FR-09, FR-10.</p>
  */
 public class Garage {
     /** Default construction cost for building a garage on plain terrain. */

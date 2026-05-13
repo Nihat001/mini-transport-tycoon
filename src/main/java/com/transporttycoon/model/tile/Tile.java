@@ -97,7 +97,7 @@ public abstract class Tile {
      *   <li>0.5 = 50% cheaper</li>
      * </ul>
      *
-     * @return the cost multiplier (typically >= 0.5 and <= 2.0)
+     * @return the cost multiplier (typically {@code >= 0.5} and {@code <= 2.0})
      */
     public abstract double getConstructionCostModifier();
 

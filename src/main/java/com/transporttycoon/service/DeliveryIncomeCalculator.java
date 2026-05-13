@@ -27,6 +27,15 @@ public class DeliveryIncomeCalculator {
     /**
      * Processes a delivery from a vehicle into a city.
      *
+     * <p>The method unloads cargo accepted by the city, returns rejected cargo
+     * to the vehicle, and credits player income for the accepted amount.</p>
+     *
+     * @param player player receiving delivery income
+     * @param vehicle vehicle carrying the delivered cargo
+     * @param city destination city
+     * @param cargoType type of cargo being delivered
+     * @param requestedUnloadAmount maximum amount to unload
+     * @param distanceTiles travelled route-leg distance used for income scaling
      * @return delivery outcome with delivered units and earned income
      */
     public DeliveryOutcome processCityDelivery(
@@ -61,6 +70,16 @@ public class DeliveryIncomeCalculator {
     /**
      * Processes a delivery from a vehicle into an industrial facility.
      *
+     * <p>The method unloads only cargo types consumed by the facility, restores
+     * any rejected units to the vehicle, and credits the player for accepted
+     * units.</p>
+     *
+     * @param player player receiving delivery income
+     * @param vehicle vehicle carrying the delivered cargo
+     * @param facility destination facility
+     * @param cargoType type of cargo being delivered
+     * @param requestedUnloadAmount maximum amount to unload
+     * @param distanceTiles travelled route-leg distance used for income scaling
      * @return delivery outcome with delivered units and earned income
      */
     public DeliveryOutcome processFacilityDelivery(
@@ -93,14 +112,24 @@ public class DeliveryIncomeCalculator {
     }
 
     /**
-     * Exposes city delivery income for deterministic debugging/integration checks.
+     * Calculates city delivery income without mutating player, vehicle, or city state.
+     *
+     * @param cargoType delivered cargo type
+     * @param deliveredAmount amount accepted by the destination
+     * @param distanceTiles travelled route-leg distance
+     * @return calculated income, or {@code 0.0} for invalid input
      */
     public double calculateCityDeliveryIncome(GoodsType cargoType, int deliveredAmount, double distanceTiles) {
         return calculateIncome(cargoType, deliveredAmount, distanceTiles, CITY_DESTINATION_BONUS);
     }
 
     /**
-     * Exposes facility delivery income for deterministic debugging/integration checks.
+     * Calculates facility delivery income without mutating player, vehicle, or facility state.
+     *
+     * @param cargoType delivered cargo type
+     * @param deliveredAmount amount accepted by the destination
+     * @param distanceTiles travelled route-leg distance
+     * @return calculated income, or {@code 0.0} for invalid input
      */
     public double calculateFacilityDeliveryIncome(GoodsType cargoType, int deliveredAmount, double distanceTiles) {
         return calculateIncome(cargoType, deliveredAmount, distanceTiles, DEFAULT_DESTINATION_BONUS);
@@ -109,6 +138,12 @@ public class DeliveryIncomeCalculator {
     /**
      * Deterministic delivery income formula:
      * income = deliveredAmount * baseUnitPrice * distanceMultiplier * destinationBonus
+     *
+     * @param cargoType delivered cargo type
+     * @param deliveredAmount amount accepted by the destination
+     * @param distanceTiles travelled route-leg distance; negative values are treated as zero
+     * @param destinationBonus positive multiplier for destination category
+     * @return calculated income, or {@code 0.0} for invalid input
      */
     public double calculateIncome(
             GoodsType cargoType,

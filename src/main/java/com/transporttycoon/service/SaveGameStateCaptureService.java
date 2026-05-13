@@ -32,9 +32,22 @@ import com.transporttycoon.model.vehicle.Vehicle;
 
 /**
  * Converts the running game model into a serializable save snapshot.
+ *
+ * <p>The service reads model objects only and produces immutable save DTOs.
+ * JavaFX state and transient rendering details are intentionally excluded so
+ * the saved game remains independent from the UI layer.</p>
  */
 public class SaveGameStateCaptureService {
 
+    /**
+     * Captures the current map, economy, routes, vehicles, and simulation flags.
+     *
+     * @param gameMap active game map to snapshot
+     * @param player player whose money should be saved
+     * @param simulationRunning whether the simulation was running at save time
+     * @param simulationSpeedMultiplier current simulation speed multiplier; unsupported values are normalized to 1
+     * @return serializable saved game state
+     */
     public SavedGameState capture(
             GameMap gameMap,
             Player player,

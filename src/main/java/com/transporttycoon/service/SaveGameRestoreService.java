@@ -34,9 +34,25 @@ import com.transporttycoon.model.vehicle.VehicleType;
 
 /**
  * Recreates the running game model from a validated save snapshot.
+ *
+ * <p>This service maps persistence DTOs back into domain objects. It assumes
+ * callers have already validated the {@link SavedGameState}, and it keeps
+ * recovery conservative by skipping garage placement that no longer fits the
+ * restored terrain.</p>
  */
 public class SaveGameRestoreService {
 
+    /**
+     * Restores a complete game map from a saved snapshot.
+     *
+     * <p>The method restores terrain, roads, cities, facilities, stops, routes,
+     * garages, vehicles, vehicle route assignment, and movement state. Player
+     * money and simulation run state are owned by callers and are not applied
+     * directly to the returned map.</p>
+     *
+     * @param state validated saved game state
+     * @return reconstructed game map
+     */
     public GameMap restoreGameMap(SavedGameState state) {
         GameMap map = new GameMap(state.width(), state.height());
 

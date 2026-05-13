@@ -55,7 +55,7 @@ public class IsometricProjection {
 
     /**
      * Returns normalized distance from a point to a tile diamond center.
-     * Values <= 1 are inside the top diamond.
+     * Values {@code <= 1} are inside the top diamond.
      */
     public double normalizedDiamondDistance(double screenX, double screenY, double tileCenterX, double tileCenterY) {
         return (Math.abs(screenX - tileCenterX) / halfTileWidth)

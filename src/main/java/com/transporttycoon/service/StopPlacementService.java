@@ -20,11 +20,20 @@ public class StopPlacementService {
     private final Random random;
     private GameMap map;
     private int stopsPlaced;
-    
+
+    /**
+     * Creates a stop placement service with a default random source.
+     */
     public StopPlacementService() {
         this(new Random());
     }
-    
+
+    /**
+     * Creates a stop placement service with an injected random source.
+     *
+     * @param random random source used when choosing candidate stop tiles
+     * @throws IllegalArgumentException if random is {@code null}
+     */
     public StopPlacementService(Random random) {
         if (random == null) {
             throw new IllegalArgumentException("Random cannot be null");

@@ -104,7 +104,7 @@ public enum BridgeType {
      * Check if this bridge type can span the given distance.
      *
      * @param spanLength the span length in tiles
-     * @return true if spanLength <= maxBridgeDistance, false otherwise
+     * @return {@code true} if {@code spanLength <= maxBridgeDistance}, {@code false} otherwise
      */
     public boolean canSpan(int spanLength) {
         return spanLength > 0 && spanLength <= maxBridgeDistance;

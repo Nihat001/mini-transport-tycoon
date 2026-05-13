@@ -27,8 +27,8 @@ package com.transporttycoon.model.road;
  * @since Milestone 2
  * @see com.transporttycoon.model.map.GameMap GameMap (stores roads in a 2D array)
  * @see com.transporttycoon.model.tile.Tile Tile (defines buildability and cost modifiers)
- * @see FR-02 Player shall be able to build roads to connect cities and facilities
- * @see FR-03 Game shall prevent building roads on forbidden terrain (e.g. lakes)
+ *
+ * <p>Related requirements: FR-02 and FR-03.</p>
  */
 public class Road {
     /** Base construction cost for a road on plain terrain. */

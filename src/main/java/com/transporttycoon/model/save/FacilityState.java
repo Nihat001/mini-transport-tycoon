@@ -6,6 +6,22 @@ import java.util.Set;
 
 import com.transporttycoon.model.goods.GoodsType;
 
+/**
+ * Serializable snapshot of an industrial facility.
+ *
+ * @param startX top-left map x coordinate of the facility footprint
+ * @param startY top-left map y coordinate of the facility footprint
+ * @param width footprint width in tiles
+ * @param height footprint height in tiles
+ * @param name display name
+ * @param producedGoods goods this facility produces
+ * @param consumedGoods goods this facility consumes
+ * @param storedGoods currently stored produced-goods inventory
+ * @param consumedGoodsInventory currently stored input inventory
+ * @param productionRatePerSecond production rates by goods type
+ * @param consumptionRatePerSecond input consumption rates by goods type
+ * @param totalConsumedGoods lifetime consumed input counters by goods type
+ */
 public record FacilityState(
         int startX,
         int startY,

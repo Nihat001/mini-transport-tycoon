@@ -23,7 +23,8 @@ package com.transporttycoon.model.tile;
  * @see Tile
  * @see TerrainTile
  * @see TileType
- * @see FR-01 Different terrain types with gameplay impacts
+ *
+ * <p>Related requirement: FR-01.</p>
  */
 public class ForestTile extends TerrainTile {
     /** Construction cost multiplier for forest (1.5x = 50% more expensive). */

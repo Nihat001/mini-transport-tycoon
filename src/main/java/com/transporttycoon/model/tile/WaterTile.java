@@ -25,8 +25,8 @@ package com.transporttycoon.model.tile;
  * @see Tile
  * @see TerrainTile
  * @see TileType
- * @see FR-01 Different terrain types
- * @see FR-03 Prevention of road building on forbidden terrain
+ *
+ * <p>Related requirements: FR-01 and FR-03.</p>
  */
 public class WaterTile extends TerrainTile {
     /** Construction cost modifier for water (0.0 = not buildable). */
@@ -75,7 +75,7 @@ public class WaterTile extends TerrainTile {
      * construction on top of water in future releases.</p>
      *
      * @return always {@code false}
-     * @see FR-03
+     * @see BridgeTile
      */
     @Override
     public boolean isBuildable() {
@@ -91,7 +91,7 @@ public class WaterTile extends TerrainTile {
      * overcome.</p>
      *
      * @return always {@code false}
-     * @see FR-03
+     * @see BridgeTile
      */
     @Override
     public boolean isTraversable() {

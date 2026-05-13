@@ -7,14 +7,14 @@ import java.util.Locale;
 /**
  * Tracks the in-game calendar date independently of the JavaFX UI.
  *
- * <h3>Time progression</h3>
+ * <h2>Time progression</h2>
  * <ul>
  *   <li>At 1x speed: 1 in-game day advances every {@value #REAL_SECONDS_PER_DAY_AT_1X} real seconds.</li>
  *   <li>At 2x speed: 1 in-game day advances every 2.5 real seconds.</li>
  *   <li>At 4x speed: 1 in-game day advances every 1.25 real seconds.</li>
  * </ul>
  *
- * <h3>Usage</h3>
+ * <h2>Usage</h2>
  * <pre>{@code
  * SimulationClock clock = new SimulationClock();
  * SimulationClockUpdateResult result = clock.update(deltaSeconds, speedMultiplier);
