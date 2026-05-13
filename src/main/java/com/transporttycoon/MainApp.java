@@ -585,7 +585,7 @@ public class MainApp extends Application {
                 if (waterTile.isRiver() && bridgeManager.canBuildBridge(x, y)) {
                     double bridgeCost = BridgeManager.BRIDGE_COST;
                     if (player.getMoney() < bridgeCost) {
-                        infoPanel.setError("Not enough money for bridge. Cost: $" + (long) bridgeCost);
+                        infoPanel.setError(notEnoughMoneyMessage("bridge", bridgeCost, player.getMoney()));
                         return false;
                     }
                     bridgeManager.buildBridge(x, y, player);
@@ -600,12 +600,15 @@ public class MainApp extends Application {
                             + " (-$" + (long) bridgeCost + ")");
                     return true;
                 }
-                infoPanel.setError("Cannot build on " + (waterTile.isRiver() ? "river" : "lake") + " at " + x + "," + y);
+                infoPanel.setError("Cannot build road here: "
+                        + (waterTile.isRiver()
+                                ? "river tiles require a valid bridge connection."
+                                : "lake tiles cannot be bridged."));
                 return false;
             }
 
             if (!gameMap.canBuildRoad(x, y)) {
-                infoPanel.setError("Cannot build road at " + x + "," + y);
+                infoPanel.setError(explainRoadBuildFailure(gameMap, x, y));
                 return false;
             }
 
@@ -613,8 +616,7 @@ public class MainApp extends Application {
             double actualRoadCost = constructionCostManager.calculateRoadConstructionCost(terrainCostModifier);
 
             if (!constructionCostManager.chargeRoadConstruction(player, terrainCostModifier)) {
-                infoPanel.setError("Not enough money to build road. Cost: $"
-                        + (long) Math.ceil(actualRoadCost));
+                infoPanel.setError(notEnoughMoneyMessage("road", actualRoadCost, player.getMoney()));
                 return false;
             }
 
@@ -772,7 +774,7 @@ public class MainApp extends Application {
 
             if (currentTool == BuildTool.GARAGE) {
                 if (!gameMap.canPlaceGarage(x, y)) {
-                    infoPanel.setError("Cannot place garage at " + x + "," + y);
+                    infoPanel.setError(explainGaragePlacementFailure(gameMap, x, y));
                     return;
                 }
 
@@ -780,8 +782,7 @@ public class MainApp extends Application {
                 double actualGarageCost = constructionCostManager.calculateGarageConstructionCost(terrainCostModifier);
 
                 if (!constructionCostManager.chargeGarageConstruction(player, terrainCostModifier)) {
-                    infoPanel.setError("Not enough money to place garage. Cost: $"
-                            + (long) Math.ceil(actualGarageCost));
+                    infoPanel.setError(notEnoughMoneyMessage("garage", actualGarageCost, player.getMoney()));
                     return;
                 }
 
@@ -801,7 +802,7 @@ public class MainApp extends Application {
 
             if (currentTool == BuildTool.STOP) {
                 if (!gameMap.canPlaceStop(x, y)) {
-                    infoPanel.setError("Cannot place stop at " + x + "," + y);
+                    infoPanel.setError(explainStopPlacementFailure(gameMap, x, y));
                     return;
                 }
 
@@ -809,8 +810,7 @@ public class MainApp extends Application {
                 double actualStopCost = constructionCostManager.calculateStopConstructionCost(terrainCostModifier);
 
                 if (!constructionCostManager.chargeStopConstruction(player, terrainCostModifier)) {
-                    infoPanel.setError("Not enough money to place stop. Cost: $"
-                            + (long) Math.ceil(actualStopCost));
+                    infoPanel.setError(notEnoughMoneyMessage("stop", actualStopCost, player.getMoney()));
                     return;
                 }
 
@@ -867,7 +867,7 @@ public class MainApp extends Application {
                 Optional<ButtonType> result = upgradeDialog.showAndWait();
                 if (result.isPresent() && result.get() == ButtonType.OK) {
                     if (player.getMoney() < upgradeCost) {
-                        infoPanel.setError("Not enough money to upgrade. Cost: $" + (long) upgradeCost);
+                        infoPanel.setError(notEnoughMoneyMessage("bridge upgrade", upgradeCost, player.getMoney()));
                         return;
                     }
 
@@ -883,7 +883,7 @@ public class MainApp extends Application {
                         infoPanel.setSuccess("Upgraded bridge to " + nextType.getDisplayName() 
                             + " (-$" + (long) upgradeCost + ")");
                     } catch (IllegalArgumentException e) {
-                        infoPanel.setError("Cannot upgrade: " + e.getMessage());
+                        infoPanel.setError("Cannot upgrade bridge: " + e.getMessage());
                     }
                 }
             }
@@ -1069,7 +1069,119 @@ public class MainApp extends Application {
         if (exception.status() == SaveGamePersistence.SaveStatus.MISSING) {
             return "Save file not found. It may have been deleted or moved.";
         }
+        if (exception.status() == SaveGamePersistence.SaveStatus.CORRUPTED
+                || exception.status() == SaveGamePersistence.SaveStatus.INVALID) {
+            return "Could not load save file. The file is invalid or corrupted.";
+        }
+        if (exception.status() == SaveGamePersistence.SaveStatus.INCOMPATIBLE) {
+            return "Could not load save file. This save was created by an incompatible game version.";
+        }
+        if (exception.status() == SaveGamePersistence.SaveStatus.UNREADABLE) {
+            return "Could not load save file. Check that the file is readable and try again.";
+        }
         return exception.getMessage();
+    }
+
+    private String explainRoadBuildFailure(GameMap map, int x, int y) {
+        String base = "Cannot build road here: ";
+        if (map == null || !map.isInsideBounds(x, y)) {
+            return base + "tile is outside the map.";
+        }
+        Tile tile = map.getTile(x, y);
+        if (tile == null) {
+            return base + "tile is missing.";
+        }
+        if (map.hasRoad(x, y)) {
+            return base + "there is already a road on this tile.";
+        }
+        String occupiedReason = occupiedTileReason(map, x, y);
+        if (occupiedReason != null) {
+            return base + occupiedReason;
+        }
+        if (tile instanceof WaterTile waterTile) {
+            return base + (waterTile.isRiver()
+                    ? "river tiles require a valid bridge connection."
+                    : "lake tiles cannot be bridged.");
+        }
+        if (!tile.isBuildable()) {
+            return base + "this terrain cannot be built on.";
+        }
+        return base + "choose an empty buildable tile.";
+    }
+
+    private String explainGaragePlacementFailure(GameMap map, int x, int y) {
+        String base = "Cannot place garage here: ";
+        if (map == null || !map.isInsideBounds(x, y)) {
+            return base + "tile is outside the map.";
+        }
+        Tile tile = map.getTile(x, y);
+        if (tile == null) {
+            return base + "tile is missing.";
+        }
+        if (map.hasRoad(x, y)) {
+            return base + "choose an empty land tile, not an existing road.";
+        }
+        String occupiedReason = occupiedTileReason(map, x, y);
+        if (occupiedReason != null) {
+            return base + occupiedReason;
+        }
+        if (tile instanceof WaterTile) {
+            return base + "garages must be placed on land.";
+        }
+        if (!tile.isBuildable()) {
+            return base + "this terrain cannot be built on.";
+        }
+        return base + "choose an empty buildable land tile.";
+    }
+
+    private String explainStopPlacementFailure(GameMap map, int x, int y) {
+        String base = "Cannot place stop here: ";
+        if (map == null || !map.isInsideBounds(x, y)) {
+            return base + "tile is outside the map.";
+        }
+        Tile tile = map.getTile(x, y);
+        if (tile == null) {
+            return base + "tile is missing.";
+        }
+        if (map.hasRoad(x, y)) {
+            return base + "choose an empty tile next to the route, not the road tile itself.";
+        }
+        String occupiedReason = occupiedTileReason(map, x, y);
+        if (occupiedReason != null) {
+            return base + occupiedReason;
+        }
+        if (tile instanceof WaterTile) {
+            return base + "stops must be placed on land.";
+        }
+        if (!tile.isBuildable()) {
+            return base + "this terrain cannot be built on.";
+        }
+        return base + "choose an empty buildable tile near the route.";
+    }
+
+    private String occupiedTileReason(GameMap map, int x, int y) {
+        if (map.hasGarageAt(x, y)) {
+            return "tile is occupied by a garage.";
+        }
+        if (map.hasStopAt(x, y)) {
+            return "tile is occupied by a stop.";
+        }
+        for (City city : map.getCities()) {
+            if (city.contains(x, y)) {
+                return "tile is occupied by city \"" + city.getName() + "\".";
+            }
+        }
+        for (IndustrialFacility facility : map.getFacilities()) {
+            if (facility.contains(x, y)) {
+                return "tile is occupied by facility \"" + facility.getName() + "\".";
+            }
+        }
+        return null;
+    }
+
+    private String notEnoughMoneyMessage(String actionName, double required, double available) {
+        return "Not enough money for " + actionName + ". Required: $" + (long) Math.ceil(required)
+                + ", available: $" + (long) Math.floor(available) + ".";
     }
 
     private int normalizeSimulationSpeed(int speedMultiplier) {
