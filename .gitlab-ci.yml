@@ -2,19 +2,36 @@ image: maven:3.9.9-eclipse-temurin-21
 
 stages:
   - build
+  - test
 
-build:
+cache:
+  key: maven-cache
+  paths:
+    - .m2/repository
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+
+maven-build:
   stage: build
   script:
-    - mvn -B clean test
+    - mvn -B clean compile
+  artifacts:
+    when: always
+    paths:
+      - target/
+    expire_in: 1 month
+
+maven-test:
+  stage: test
+  script:
+    - mvn -B test
   artifacts:
     when: always
     reports:
       junit:
-        - target/surefire-reports/TEST-*.xml
-        - target/failsafe-reports/TEST-*.xml
+        - target/surefire-reports/*.xml
     paths:
       - target/surefire-reports/
-      - target/failsafe-reports/
       - target/site/jacoco/
-      - target/jacoco.exec
+    expire_in: 1 month
