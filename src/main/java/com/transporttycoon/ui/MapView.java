@@ -4,9 +4,11 @@ import com.transporttycoon.model.Garage;
 import com.transporttycoon.model.facility.City;
 import com.transporttycoon.model.facility.IndustrialFacility;
 import com.transporttycoon.model.map.GameMap;
+import com.transporttycoon.model.road.BridgeType;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
+import com.transporttycoon.model.tile.BridgeTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.tile.TileType;
 import com.transporttycoon.model.vehicle.Vehicle;
@@ -728,9 +730,12 @@ public class MapView extends Pane {
 
     private void drawRoadOverlay(GraphicsContext graphics, int tileX, int tileY, IsometricProjection.ScreenPoint point, Tile tile) {
         double[] road = projection.createDiamond(point.x(), point.y());
-        Paint roadFill = tile != null && tile.getTileType() == TileType.BRIDGE
-                ? Color.rgb(142, 96, 58)
-                : Color.SADDLEBROWN;
+        Paint roadFill = resolveRoadPaint(tileX, tileY, point, tile);
+        if (roadFill == null) {
+            roadFill = tile != null && tile.getTileType() == TileType.BRIDGE
+                    ? Color.rgb(142, 96, 58)
+                    : Color.SADDLEBROWN;
+        }
         graphics.setGlobalAlpha(0.96);
         fillPolygon(graphics, road, roadFill);
         graphics.setGlobalAlpha(1.0);
@@ -880,8 +885,10 @@ public class MapView extends Pane {
         int count = (north ? 1 : 0) + (east ? 1 : 0) + (south ? 1 : 0) + (west ? 1 : 0);
 
         if (tile != null && tile.getTileType() == TileType.BRIDGE) {
-            // Atlas orientation uses swapped NS/EW naming versus logical map directions.
-            return (north || south) ? "bridgeEW.png" : "bridgeNS.png";
+            BridgeType bridgeType = tile instanceof BridgeTile bridgeTile
+                    ? bridgeTile.getBridgeType()
+                    : BridgeType.STONE;
+            return chooseBridgeSprite(bridgeType, north || south);
         }
 
         if (count >= 3) {
@@ -923,6 +930,24 @@ public class MapView extends Pane {
         }
 
         return "road.png";
+    }
+
+    private String chooseBridgeSprite(BridgeType bridgeType, boolean northSouthConnection) {
+        // Atlas orientation uses swapped NS/EW naming versus logical map directions.
+        String orientation = northSouthConnection ? "EW" : "NS";
+        return "bridge" + getBridgeSpriteTier(bridgeType) + orientation + ".png";
+    }
+
+    private String getBridgeSpriteTier(BridgeType bridgeType) {
+        if (bridgeType == null) {
+            return "Stone";
+        }
+
+        return switch (bridgeType) {
+            case WOOD -> "Wood";
+            case STONE -> "Stone";
+            case STEEL -> "Steel";
+        };
     }
 
     private boolean hasRoadTile(int x, int y) {
