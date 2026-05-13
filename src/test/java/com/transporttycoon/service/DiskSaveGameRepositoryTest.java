@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.ObjectOutputStream;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -94,6 +95,36 @@ class DiskSaveGameRepositoryTest {
         assertTrue(saves.stream().map(SaveEntry::saveName).toList().containsAll(List.of("Alpha", "Bravo")));
         assertNotEquals(alpha.id(), bravo.id());
         assertTrue(saves.stream().allMatch(save -> save.lastModified() != null));
+    }
+
+    @Test
+    void listSavesReturnsNewestFilesFirst() throws Exception {
+        SaveGamePersistence persistence = persistence();
+        SaveEntry older = persistence.save("Older", TestSaveGameStates.minimalState());
+        SaveEntry newer = persistence.save("Newer", TestSaveGameStates.richState());
+        Files.setLastModifiedTime(saveDirectory.resolve(older.id()),
+                FileTime.from(Instant.parse("2024-01-01T00:00:00Z")));
+        Files.setLastModifiedTime(saveDirectory.resolve(newer.id()),
+                FileTime.from(Instant.parse("2024-01-02T00:00:00Z")));
+
+        List<SaveEntry> saves = persistence.listSaves();
+
+        assertEquals(List.of("Newer", "Older"), saves.stream().map(SaveEntry::saveName).toList());
+    }
+
+    @Test
+    void savingExistingNameOverwritesSingleNamedSaveFile() throws Exception {
+        SaveGamePersistence persistence = persistence();
+        SaveEntry first = persistence.save("Overwrite Me", TestSaveGameStates.minimalState());
+        SaveEntry second = persistence.save("Overwrite Me", TestSaveGameStates.richState());
+
+        List<SaveEntry> saves = persistence.listSaves();
+        SavedGameState restored = persistence.load(second);
+
+        assertEquals(first.id(), second.id());
+        assertEquals(1, saves.size());
+        assertEquals("Overwrite Me", saves.get(0).saveName());
+        assertEquals(9876.5, restored.playerMoney());
     }
 
     @Test
