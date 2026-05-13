@@ -259,8 +259,9 @@ public class MainApp extends Application {
             lastPanDragX[0] = e.getSceneX();
             lastPanDragY[0] = e.getSceneY();
 
-            mapView.panBy(deltaX, deltaY);
-            refreshMinimapViewport.run();
+            if (mapView.panBy(deltaX, deltaY)) {
+                refreshMinimapViewport.run();
+            }
             e.consume();
         });
         mapView.setOnMouseReleased(e -> {
@@ -974,10 +975,10 @@ public class MainApp extends Application {
             final double keyPanStep = 48.0;
             boolean handled = true;
             switch (e.getCode()) {
-                case W, UP -> mapView.panBy(0.0, keyPanStep);
-                case S, DOWN -> mapView.panBy(0.0, -keyPanStep);
-                case A, LEFT -> mapView.panBy(keyPanStep, 0.0);
-                case D, RIGHT -> mapView.panBy(-keyPanStep, 0.0);
+                case W, UP -> handled = mapView.panBy(0.0, keyPanStep);
+                case S, DOWN -> handled = mapView.panBy(0.0, -keyPanStep);
+                case A, LEFT -> handled = mapView.panBy(keyPanStep, 0.0);
+                case D, RIGHT -> handled = mapView.panBy(-keyPanStep, 0.0);
                 default -> handled = false;
             }
 
@@ -989,6 +990,7 @@ public class MainApp extends Application {
 
         Platform.runLater(() -> {
             mapView.requestFocus();
+            mapView.centerOnMap();
             refreshMinimapViewport.run();
         });
 
