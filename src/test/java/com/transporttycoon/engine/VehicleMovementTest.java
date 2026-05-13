@@ -150,6 +150,7 @@ class VehicleMovementTest {
         truck.setCurrentPath(List.of(new int[]{1, 0}, new int[]{2, 0}));
         truck.setPathWaypointIndex(1);
         truck.setVehicleStopIndex(2);
+        truck.setRouteErrorMessage("Route unreachable: old problem");
 
         Route route = new Route("r1", "Test");
         truck.setAssignedRoute(route);
@@ -157,6 +158,7 @@ class VehicleMovementTest {
         assertNull(truck.getCurrentPath());
         assertEquals(0, truck.getPathWaypointIndex());
         assertEquals(0, truck.getVehicleStopIndex());
+        assertFalse(truck.hasRouteError());
     }
 
     // -------------------------------------------------------------------------
@@ -199,6 +201,60 @@ class VehicleMovementTest {
         assertEquals(VehicleStatus.IDLE, truck.getStatus());
         assertEquals(0.5, truck.getPositionX(), 1e-9);
         assertEquals(0.5, truck.getPositionY(), 1e-9);
+    }
+
+    @Test
+    void unreachableNextStopSetsRouteErrorWithoutCrashing() {
+        GameMap map = new GameMap(3, 1);
+        for (int x = 0; x < 3; x++) {
+            map.setTile(x, 0, new PlainTile(x, 0));
+        }
+        map.buildRoad(0, 0);
+        map.buildRoad(2, 0);
+
+        Truck truck = new Truck("blocked", 0.5, 0.5);
+        Route route = new Route("blocked-route", "Blocked Route", false);
+        route.addStop(new Stop("s0", "Disconnected Stop", 2.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "Home", 0.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+
+        List<Vehicle> vehicleList = new ArrayList<>();
+        vehicleList.add(truck);
+        List<String> messages = new ArrayList<>();
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicleList, map, 0.0);
+        updater.setOnNoPathFound(messages::add);
+
+        assertDoesNotThrow(() -> updater.accept(1.0));
+
+        assertEquals(VehicleStatus.IDLE, truck.getStatus());
+        assertTrue(truck.hasRouteError());
+        assertEquals(
+                "Route unreachable: no connected road path to next stop \"Disconnected Stop\". "
+                        + VehicleMovementUpdater.ROUTE_UNREACHABLE_HINT,
+                truck.getRouteErrorMessage());
+        assertEquals(1, messages.size());
+        assertTrue(messages.get(0).contains("Vehicle blocked: Route unreachable"));
+
+        updater.accept(1.0);
+        assertEquals(1, messages.size(), "Repeated path checks should not spam the same message");
+    }
+
+    @Test
+    void successfulPathClearsPreviousRouteError() {
+        Truck truck = new Truck("recovered", 0.5, 0.5);
+        Route route = new Route("reachable-route", "Reachable Route", false);
+        route.addStop(new Stop("s0", "Origin", 0.0, 0.0, StopType.NEUTRAL));
+        route.addStop(new Stop("s1", "Destination", 4.0, 0.0, StopType.NEUTRAL));
+        truck.setAssignedRoute(route);
+        truck.setRouteErrorMessage("Route unreachable: old problem");
+        vehicles.add(truck);
+
+        VehicleMovementUpdater updater = new VehicleMovementUpdater(() -> vehicles, linearRoadMap, 0.0);
+        updater.accept(1.0);
+
+        assertFalse(truck.hasRouteError());
+        assertNull(truck.getRouteErrorMessage());
+        assertEquals(VehicleStatus.MOVING, truck.getStatus());
     }
 
     @Test

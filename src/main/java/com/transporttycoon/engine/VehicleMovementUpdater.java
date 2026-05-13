@@ -48,6 +48,8 @@ public class VehicleMovementUpdater implements DoubleConsumer {
 
     /** Default time a vehicle dwells at each stop before departing (seconds). */
     public static final double DEFAULT_DWELL_SECONDS = 2.0;
+    public static final String ROUTE_UNREACHABLE_HINT =
+            "Check road or bridge connections.";
 
     private final Supplier<List<Vehicle>> vehicleSupplier;
     private final GameMap map;
@@ -223,8 +225,7 @@ public class VehicleMovementUpdater implements DoubleConsumer {
                 pathReady = computePathToGarage(vehicle);
                 // If no path could be computed, vehicle has arrived (already at garage or unreachable)
                 if (!pathReady) {
-                    fireNoPathError(vehicle,
-                            "garage at (" + (int) vehicle.getHomeGarageX() + "," + (int) vehicle.getHomeGarageY() + ")");
+                    reportNoPath(vehicle, homeGarageName(vehicle));
                     vehicle.setStatus(VehicleStatus.IDLE);
                     return;
                 }
@@ -232,13 +233,14 @@ public class VehicleMovementUpdater implements DoubleConsumer {
                 // Compute path to next stop on the route
                 pathReady = computeNextPath(vehicle, route);
                 if (!pathReady) {
-                    fireNoPathError(vehicle, targetStopName(vehicle, route));
+                    reportNoPath(vehicle, targetStopName(vehicle, route));
                     vehicle.setStatus(VehicleStatus.IDLE);
                     return;
                 }
             }
             // Path found — clear any previous no-path error for this vehicle
             noPathReported.remove(vehicle.getId());
+            vehicle.clearRouteErrorMessage();
             vehicle.setStatus(VehicleStatus.MOVING);
         }
 
@@ -407,19 +409,19 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         if (vehicle.isReturningToGarage()) {
             pathReady = computePathToGarage(vehicle);
             if (!pathReady) {
-                fireNoPathError(vehicle,
-                        "garage at (" + (int) vehicle.getHomeGarageX() + "," + (int) vehicle.getHomeGarageY() + ")");
+                reportNoPath(vehicle, homeGarageName(vehicle));
             }
         } else {
             pathReady = computeNextPath(vehicle, route);
             if (!pathReady) {
-                fireNoPathError(vehicle, targetStopName(vehicle, route));
+                reportNoPath(vehicle, targetStopName(vehicle, route));
             }
         }
         if (!pathReady) {
             vehicle.setStatus(VehicleStatus.IDLE);
         } else {
             noPathReported.remove(vehicle.getId());
+            vehicle.clearRouteErrorMessage();
         }
     }
 
@@ -427,11 +429,12 @@ public class VehicleMovementUpdater implements DoubleConsumer {
      * Fires the {@link #onNoPathFound} callback for the given vehicle exactly
      * once (until the vehicle successfully obtains a path and the ID is cleared).
      */
-    private void fireNoPathError(Vehicle vehicle, String target) {
+    private void reportNoPath(Vehicle vehicle, String target) {
+        String message = "Route unreachable: no connected road path to " + target + ". "
+                + ROUTE_UNREACHABLE_HINT;
+        vehicle.setRouteErrorMessage(message);
         if (onNoPathFound != null && noPathReported.add(vehicle.getId())) {
-            onNoPathFound.accept(
-                    "Vehicle " + vehicle.getId() + " cannot find a path to " + target
-                    + ". Check road connections.");
+            onNoPathFound.accept("Vehicle " + vehicle.getId() + ": " + message);
         }
     }
 
@@ -442,9 +445,14 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         int idx = vehicle.getVehicleStopIndex();
         List<Stop> stops = route.getStops();
         if (idx >= 0 && idx < stops.size()) {
-            return "stop \"" + stops.get(idx).getName() + "\"";
+            return "next stop \"" + stops.get(idx).getName() + "\"";
         }
-        return "target stop";
+        return "next stop";
+    }
+
+    private String homeGarageName(Vehicle vehicle) {
+        return "home garage at (" + (int) vehicle.getHomeGarageX()
+                + "," + (int) vehicle.getHomeGarageY() + ")";
     }
 
     /**

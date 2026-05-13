@@ -21,6 +21,7 @@ public abstract class Vehicle {
     private VehicleStatus status;
     private double maintenanceCost;
     private Route assignedRoute;
+    private String routeErrorMessage;
 
     // --- Continuous movement state ---
     /** Ordered list of [x, y] tile waypoints for the current path segment. */
@@ -103,6 +104,7 @@ public abstract class Vehicle {
         this.cargoType = null;
         this.status = VehicleStatus.IDLE;
         this.assignedRoute = null;
+        this.routeErrorMessage = null;
         this.currentPath = null;
         this.pathWaypointIndex = 0;
         this.vehicleStopIndex = 0;
@@ -275,6 +277,7 @@ public abstract class Vehicle {
      */
     public void setAssignedRoute(Route route) {
         this.assignedRoute = route;
+        this.routeErrorMessage = null;
         this.currentPath = null;
         this.pathWaypointIndex = 0;
         this.vehicleStopIndex = 0;
@@ -304,6 +307,44 @@ public abstract class Vehicle {
     public void setCurrentPath(List<int[]> path) {
         this.currentPath = path;
         this.pathWaypointIndex = 0;
+        if (path != null && !path.isEmpty()) {
+            clearRouteErrorMessage();
+        }
+    }
+
+    /**
+     * Returns the latest route/path problem visible to the player, or null when
+     * the assigned route is currently clear.
+     */
+    public String getRouteErrorMessage() {
+        return routeErrorMessage;
+    }
+
+    /**
+     * Records a route/path problem for user-facing feedback.
+     *
+     * @param message problem description, or null/blank to clear
+     */
+    public void setRouteErrorMessage(String message) {
+        if (message == null || message.isBlank()) {
+            routeErrorMessage = null;
+        } else {
+            routeErrorMessage = message;
+        }
+    }
+
+    /**
+     * Clears any route/path problem message.
+     */
+    public void clearRouteErrorMessage() {
+        routeErrorMessage = null;
+    }
+
+    /**
+     * Returns true when this vehicle currently has a route/path problem.
+     */
+    public boolean hasRouteError() {
+        return routeErrorMessage != null;
     }
 
     /**

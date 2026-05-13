@@ -224,6 +224,10 @@ public class GaragePane extends VBox {
             sb.append("\n  Route: Not assigned");
         }
 
+        if (v.hasRouteError()) {
+            sb.append("\n  Route problem: ").append(v.getRouteErrorMessage());
+        }
+
         // Maintenance cost
         sb.append("\n  Maint: $").append(String.format("%.1f", v.getMaintenanceCost())).append("/unit");
 
