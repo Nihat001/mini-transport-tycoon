@@ -15,25 +15,23 @@ variables:
 maven-build:
   stage: build
   script:
-    - cd paprika
     - mvn -B clean compile
   artifacts:
     when: always
     paths:
-      - paprika/target/
-    expire_in: 1 week
+      - target/
+    expire_in: 1 month
 
 maven-test:
   stage: test
   script:
-    - cd paprika
     - mvn -B test
   artifacts:
     when: always
     reports:
       junit:
-        - paprika/target/surefire-reports/*.xml
+        - target/surefire-reports/*.xml
     paths:
-      - paprika/target/surefire-reports/
-      - paprika/target/site/jacoco/
-    expire_in: 1 week
+      - target/surefire-reports/
+      - target/site/jacoco/
+    expire_in: 1 month
