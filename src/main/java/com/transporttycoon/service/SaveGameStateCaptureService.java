@@ -109,7 +109,8 @@ public class SaveGameStateCaptureService {
                         vehicle.getRouteDirection(),
                         vehicle.getHomeGarageX(),
                         vehicle.getHomeGarageY(),
-                        vehicle.isReturningToGarage()));
+                        vehicle.isReturningToGarage(),
+                        vehicle.getPurchaseYear()));
             }
 
             garageStates.add(new GarageState(

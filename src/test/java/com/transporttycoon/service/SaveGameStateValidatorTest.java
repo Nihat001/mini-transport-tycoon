@@ -92,7 +92,8 @@ class SaveGameStateValidatorTest {
                 1,
                 0.0,
                 0.0,
-                false);
+                false,
+                0);
         GarageState garage = state.garages().get(0);
         GarageState brokenGarage = new GarageState(
                 garage.name(),

@@ -52,6 +52,15 @@ public abstract class Vehicle {
     /** Whether the vehicle is currently returning to its home garage after completing a linear route. */
     private boolean returningToGarage;
 
+    /** The in-game year this vehicle was purchased (used for aging/maintenance intervals). */
+    private int purchaseYear;
+
+    /** Seconds of maintenance/repair dwell remaining at the home garage. */
+    private double maintenanceDwellRemaining;
+
+    /** Whether this vehicle is currently scheduled for a maintenance garage return. */
+    private boolean scheduledForMaintenance;
+
     /**
      * Initialize a new vehicle with its properties.
      *
@@ -450,6 +459,78 @@ public abstract class Vehicle {
      */
     public void setReturningToGarage(boolean returning) {
         this.returningToGarage = returning;
+    }
+
+    /**
+     * Returns the in-game year this vehicle was purchased.
+     * A value of 0 means the purchase year was not recorded.
+     */
+    public int getPurchaseYear() {
+        return purchaseYear;
+    }
+
+    /**
+     * Sets the in-game year this vehicle was purchased.
+     *
+     * @param purchaseYear the game year of purchase
+     */
+    public void setPurchaseYear(int purchaseYear) {
+        this.purchaseYear = purchaseYear;
+    }
+
+    /**
+     * Returns the maintenance check interval in simulation seconds for this vehicle.
+     * Older vehicles require more frequent maintenance.
+     *
+     * @param currentYear the current in-game year
+     * @return interval in simulation seconds between maintenance charges
+     */
+    public double getMaintenanceIntervalSeconds(int currentYear) {
+        if (purchaseYear <= 0) {
+            return 120.0;
+        }
+        int age = Math.max(0, currentYear - purchaseYear);
+        if (age >= 10) return 15.0;
+        if (age >= 5)  return 30.0;
+        if (age >= 2)  return 60.0;
+        return 120.0;
+    }
+
+    /**
+     * Returns {@code true} if this vehicle is considered over-aged (10+ in-game years old).
+     *
+     * @param currentYear the current in-game year
+     */
+    public boolean isOverAged(int currentYear) {
+        return purchaseYear > 0 && (currentYear - purchaseYear) >= 10;
+    }
+
+    /**
+     * Returns the remaining seconds of maintenance dwell at the home garage.
+     */
+    public double getMaintenanceDwellRemaining() {
+        return maintenanceDwellRemaining;
+    }
+
+    /**
+     * Sets the remaining maintenance dwell seconds (clamped to zero minimum).
+     */
+    public void setMaintenanceDwellRemaining(double seconds) {
+        this.maintenanceDwellRemaining = Math.max(0.0, seconds);
+    }
+
+    /**
+     * Returns whether this vehicle has been scheduled for a maintenance garage return.
+     */
+    public boolean isScheduledForMaintenance() {
+        return scheduledForMaintenance;
+    }
+
+    /**
+     * Sets whether this vehicle is scheduled for a maintenance garage return.
+     */
+    public void setScheduledForMaintenance(boolean scheduled) {
+        this.scheduledForMaintenance = scheduled;
     }
 
     /**

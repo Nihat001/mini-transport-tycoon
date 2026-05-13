@@ -10,6 +10,7 @@ import com.transporttycoon.model.player.Player;
 import com.transporttycoon.model.route.Route;
 import com.transporttycoon.model.route.Stop;
 import com.transporttycoon.model.route.StopType;
+import com.transporttycoon.engine.SimulationClock;
 import com.transporttycoon.model.vehicle.Bus;
 import com.transporttycoon.model.vehicle.Truck;
 import com.transporttycoon.model.vehicle.Vehicle;
@@ -49,11 +50,14 @@ public class GaragePane extends VBox {
     private final Player player;
     private final Runnable onChanged;
     private final Stage ownerStage;
+    private final SimulationClock simulationClock;
 
     private final ListView<String> vehicleListView;
     private final Label messageLabel;
     private final Label capacityLabel;
     private VBox purchaseBox;
+    private Vehicle selectedVehicle;  // Track the vehicle selected in the list
+    private Button sellVehicleBtn;     // Make sell button a class field for access in listeners
 
     /**
      * Creates a garage panel scoped to a single garage.
@@ -65,12 +69,13 @@ public class GaragePane extends VBox {
      * @param ownerStage the parent window used to anchor dialogs
      */
     public GaragePane(Garage garage, GameMap gameMap, Player player,
-                      Runnable onChanged, Stage ownerStage) {
+                      Runnable onChanged, SimulationClock simulationClock, Stage ownerStage) {
         this.garage = garage;
         this.gameMap = gameMap;
         this.player = player;
         this.onChanged = onChanged;
         this.ownerStage = ownerStage;
+        this.simulationClock = simulationClock;
 
         setPadding(new Insets(12));
         setSpacing(10);
@@ -105,16 +110,46 @@ public class GaragePane extends VBox {
         Button smokeRouteBtn = new Button("Smoke Route: Mine -> Factory -> City");
         smokeRouteBtn.setOnAction(e -> assignSmokeLogisticsRoute());
 
+        sellVehicleBtn = new Button("Sell Selected Vehicle");
+        sellVehicleBtn.setDisable(true);  // Disabled until a vehicle is selected
+        sellVehicleBtn.setOnAction(e -> sellSelectedVehicle());
+
         messageLabel = new Label();
         messageLabel.setWrapText(true);
 
+        // Track selection in the vehicle list - AFTER button is created so we can update it
+        vehicleListView.getSelectionModel().selectedIndexProperty().addListener((obs, oldVal, newVal) -> {
+            if (newVal != null && newVal.intValue() >= 0) {
+                List<Vehicle> vehicles = garage.getStoredVehicles();
+                int index = newVal.intValue();
+                if (index < vehicles.size()) {
+                    selectedVehicle = vehicles.get(index);
+                    if (sellVehicleBtn != null) {
+                        sellVehicleBtn.setDisable(false);
+                    }
+                } else {
+                    selectedVehicle = null;
+                    if (sellVehicleBtn != null) {
+                        sellVehicleBtn.setDisable(true);
+                    }
+                }
+            } else {
+                selectedVehicle = null;
+                if (sellVehicleBtn != null) {
+                    sellVehicleBtn.setDisable(true);
+                }
+            }
+        });
+
         getChildren().addAll(title, capacityLabel, vehiclesTitle, vehicleListView,
-                newVehicleBtn, purchaseBox, assignRouteBtn, editRouteBtn, smokeRouteBtn, messageLabel);
+                newVehicleBtn, purchaseBox, assignRouteBtn, editRouteBtn, smokeRouteBtn, sellVehicleBtn, messageLabel);
 
         // Refresh vehicle status every 500 ms so status reflects live simulation
         Timeline liveRefresh = new Timeline(new KeyFrame(Duration.millis(500), e -> {
             refreshVehicleList();
             updateCapacityLabel();
+            // Update sell button state based on selection
+            sellVehicleBtn.setDisable(selectedVehicle == null);
         }));
         liveRefresh.setCycleCount(Timeline.INDEFINITE);
         liveRefresh.play();
@@ -129,10 +164,18 @@ public class GaragePane extends VBox {
     // -------------------------------------------------------------------------
 
     private void refreshVehicleList() {
+        // Save current selection
+        int selectedIndex = vehicleListView.getSelectionModel().getSelectedIndex();
+        
         List<String> items = garage.getStoredVehicles().stream()
                 .map(this::formatVehicleDisplay)
                 .collect(Collectors.toList());
         vehicleListView.getItems().setAll(items);
+        
+        // Restore selection if it was valid
+        if (selectedIndex >= 0 && selectedIndex < vehicleListView.getItems().size()) {
+            vehicleListView.getSelectionModel().select(selectedIndex);
+        }
     }
 
     private String formatVehicleDisplay(Vehicle v) {
@@ -154,9 +197,17 @@ public class GaragePane extends VBox {
             sb.append(" (").append(pct).append("%)");
         }
 
-        // Position
+        // Position and age
         sb.append("\n  Pos: (").append(String.format("%.1f", v.getPositionX()))
           .append(", ").append(String.format("%.1f", v.getPositionY())).append(")");
+        if (v.getPurchaseYear() > 0) {
+            int age = Math.max(0, simulationClock.getCurrentDate().getYear() - v.getPurchaseYear());
+            sb.append("  |  Age: ").append(age).append(age == 1 ? " year" : " years")
+              .append(" (purchased ").append(v.getPurchaseYear()).append(")");
+            if (v.isOverAged(simulationClock.getCurrentDate().getYear())) {
+                sb.append(" [OVER-AGED - consider selling]");
+            }
+        }
 
         // Route info
         if (v.getAssignedRoute() != null) {
@@ -251,6 +302,7 @@ public class GaragePane extends VBox {
         Vehicle vehicle = variant.getCategory() == VehicleType.TRUCK
                 ? new Truck(id, variant, garage.getX() + 0.5, garage.getY() + 0.5)
                 : new Bus(id, variant, garage.getX() + 0.5, garage.getY() + 0.5);
+        vehicle.setPurchaseYear(simulationClock.getCurrentDate().getYear());
         garage.addVehicle(vehicle);
         player.spendMoney(cost);
         messageLabel.setText(variant.getDisplayName() + " purchased for $" + (int) cost + ".");
@@ -508,6 +560,71 @@ public class GaragePane extends VBox {
                 && x <= startX + width
                 && y >= startY - 1
                 && y <= startY + height;
+    }
+
+    // -------------------------------------------------------------------------
+    // Sell vehicle
+    // -------------------------------------------------------------------------
+
+    private void sellSelectedVehicle() {
+        if (selectedVehicle == null) {
+            messageLabel.setText("No vehicle selected. Click on a vehicle in the list to select it.");
+            return;
+        }
+
+        // Show confirmation dialog
+        Stage dialog = new Stage();
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        dialog.initOwner(ownerStage);
+        dialog.setTitle("Confirm Sell Vehicle");
+
+        // Display sell details
+        double sellPrice = 0.0;
+        if (selectedVehicle.getVariant() != null) {
+            sellPrice = selectedVehicle.getVariant().getPurchaseCost() * 0.5;
+        }
+
+        boolean isOverAged = selectedVehicle.isOverAged(simulationClock.getCurrentDate().getYear());
+        String confirmText;
+        if (isOverAged) {
+            int age = simulationClock.getCurrentDate().getYear() - selectedVehicle.getPurchaseYear();
+            confirmText = "This vehicle is over-aged (" + age + " years old) and requires frequent maintenance.\n" +
+                          "Selling now is recommended.\n\n" +
+                          "Sell Price: $" + String.format("%.0f", sellPrice);
+        } else {
+            confirmText = "Are you sure you want to sell " + selectedVehicle.getId() + "?\n\n" +
+                          "Sell Price: $" + String.format("%.0f", sellPrice);
+        }
+        Label confirmLabel = new Label(confirmText);
+        dialog.setTitle(isOverAged ? "Sell Over-Aged Vehicle" : "Confirm Sell Vehicle");
+        confirmLabel.setWrapText(true);
+
+        Button confirmBtn = new Button("Confirm Sell");
+        confirmBtn.setOnAction(e -> {
+            double refund = garage.sellVehicle(selectedVehicle);
+            player.addMoney(refund);
+            messageLabel.setText("Sold " + selectedVehicle.getId() + " for $" + String.format("%.0f", refund));
+            selectedVehicle = null;
+            refreshVehicleList();
+            updateCapacityLabel();
+            if (onChanged != null) {
+                onChanged.run();
+            }
+            dialog.close();
+        });
+
+        Button cancelBtn = new Button("Cancel");
+        cancelBtn.setOnAction(e -> dialog.close());
+
+        VBox layout = new VBox(10);
+        layout.setPadding(new Insets(14));
+        layout.getChildren().addAll(
+            confirmLabel,
+            new HBox(10, confirmBtn, cancelBtn)
+        );
+
+        dialog.setScene(new Scene(layout, 300, 150));
+        dialog.show();
     }
 
     // -------------------------------------------------------------------------

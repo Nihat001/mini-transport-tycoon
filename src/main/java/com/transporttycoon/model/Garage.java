@@ -302,4 +302,45 @@ public class Garage {
     public int hashCode() {
         return java.util.Objects.hash(x, y);
     }
+
+    /**
+     * Sells a vehicle from this garage and returns the sell price.
+     *
+     * <p>The vehicle must be stored in this garage. The sell price is calculated
+     * as 50% of the vehicle's original purchase cost, representing depreciation.
+     * This method removes the vehicle from the garage and refunds the player.</p>
+     *
+     * <p><strong>Example:</strong>
+     * <pre>
+     *   Vehicle truck = garage.getStoredVehicles().get(0);
+     *   double refund = garage.sellVehicle(truck);  // Returns ~50% of purchase cost
+     *   player.addMoney(refund);
+     * </pre>
+     *
+     * @param vehicle the vehicle to sell (must be in this garage, not null)
+     * @return the sell price (50% of purchase cost), or 0 if vehicle has no variant
+     * @throws IllegalArgumentException if vehicle is null
+     * @throws IllegalStateException if vehicle is not in this garage
+     * @see #MAINTENANCE_COST_PER_VEHICLE
+     * @since Milestone 4
+     */
+    public double sellVehicle(Vehicle vehicle) {
+        if (vehicle == null) {
+            throw new IllegalArgumentException("Vehicle cannot be null");
+        }
+        if (!vehicles.contains(vehicle)) {
+            throw new IllegalStateException("Vehicle is not stored in this garage");
+        }
+
+        // Calculate sell price: 50% of original purchase cost (depreciation model)
+        double sellPrice = 0.0;
+        if (vehicle.getVariant() != null) {
+            sellPrice = vehicle.getVariant().getPurchaseCost() * 0.5;
+        }
+
+        // Remove vehicle from garage
+        vehicles.remove(vehicle);
+
+        return sellPrice;
+    }
 }

@@ -72,7 +72,8 @@ final class TestSaveGameStates {
                 -1,
                 0.0,
                 0.0,
-                false);
+                false,
+                0);
         GarageState garage = new GarageState(
                 "Main Garage",
                 0,

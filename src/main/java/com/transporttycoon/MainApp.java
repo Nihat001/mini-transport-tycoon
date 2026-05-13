@@ -15,6 +15,7 @@ import com.transporttycoon.engine.BankruptcyUpdater;
 import com.transporttycoon.engine.DeliveryRewardConnector;
 import com.transporttycoon.engine.DemandUpdater;
 import com.transporttycoon.engine.EconomyUpdater;
+import com.transporttycoon.engine.VehicleMaintenanceUpdater;
 import com.transporttycoon.engine.RouteEconomyTracker;
 import com.transporttycoon.engine.SimulationEngine;
 import com.transporttycoon.engine.SimulationSpeedController;
@@ -33,6 +34,7 @@ import com.transporttycoon.model.tile.BridgeTile;
 import com.transporttycoon.model.tile.Tile;
 import com.transporttycoon.model.tile.WaterTile;
 import com.transporttycoon.model.vehicle.Vehicle;
+import com.transporttycoon.engine.SimulationClock;
 import com.transporttycoon.service.ConstructionCostManager;
 import com.transporttycoon.service.DeliveryIncomeCalculator;
 import com.transporttycoon.service.MapGenerationService;
@@ -195,6 +197,17 @@ public class MainApp extends Application {
             }
         };
 
+        SimulationClock simulationClock = new SimulationClock();
+        Label dateLabel = new Label("Date: " + simulationClock.getFormattedDate());
+        Runnable refreshDateLabel = () -> {
+            String text = "Date: " + simulationClock.getFormattedDate();
+            if (Platform.isFxApplicationThread()) {
+                dateLabel.setText(text);
+            } else {
+                Platform.runLater(() -> dateLabel.setText(text));
+            }
+        };
+
         GameMap gameMap = initialState != null
                 ? saveGameRestoreService.restoreGameMap(initialState)
             : mapGenerationService.generateMap(mapWidth, mapHeight);
@@ -293,6 +306,8 @@ public class MainApp extends Application {
             simulationRunning = initialState.simulationRunning();
         }
         EconomyUpdater economyUpdater = new EconomyUpdater(gameMap::getGarages, player, () -> {});
+        VehicleMaintenanceUpdater maintenanceUpdater = new VehicleMaintenanceUpdater(
+                gameMap::getGarages, simulationClock, player, refreshMoneyLabel);
         DemandUpdater demandUpdater = new DemandUpdater(gameMap::getCities);
 
         // Create menu bar
@@ -517,7 +532,7 @@ public class MainApp extends Application {
         // Status bar with improved simulation controls (M3-33)
         HBox simulationControlBox = new HBox(8, simulationStatusIcon, simulationButton, new Label("Speed:"), speedButtons, simulationLabel);
         simulationControlBox.setStyle("-fx-alignment: center-left;");
-        HBox statusBar = new HBox(14, titleLabel, moneyLabel, simulationControlBox, hint);
+        HBox statusBar = new HBox(14, titleLabel, moneyLabel, dateLabel, simulationControlBox, hint);
         statusBar.setPadding(new Insets(10));
 
         VBox topLayout = new VBox(menuBar, statusBar);
@@ -688,7 +703,7 @@ public class MainApp extends Application {
                             mapView.syncVehiclesFromGarages();
                             refreshEconomyPanel.run();
                             checkBankruptcy.run();
-                        }, garageStage);
+                        }, simulationClock, garageStage);
                         garageStage.setScene(new Scene(garagePane, 340, 420));
                         garageStage.initOwner(stage);
                         garageStage.show();
@@ -905,6 +920,7 @@ public class MainApp extends Application {
                 try {
                     mapView.syncVehicleOverlaysFromGarages();
                     refreshMoneyLabel.run();
+                    refreshDateLabel.run();
                     refreshEconomyPanel.run();
                     MapView.ViewportTileBounds viewport = mapView.getViewportTileBounds();
                     minimap.setVehiclesAndViewPort(gameMap.getGarages().stream()
@@ -924,7 +940,9 @@ public class MainApp extends Application {
                 return;
             }
             double scaledDeltaSeconds = speedController.scaleDelta(deltaSeconds);
+            simulationClock.update(deltaSeconds, speedController.getSpeedMultiplier());
             economyUpdater.accept(scaledDeltaSeconds);
+            maintenanceUpdater.accept(scaledDeltaSeconds);
             bankruptcyUpdater.accept(scaledDeltaSeconds);
             if (gameOver.get()) {
                 return;
