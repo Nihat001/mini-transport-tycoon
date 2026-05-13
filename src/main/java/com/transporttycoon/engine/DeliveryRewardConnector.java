@@ -17,6 +17,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Connects successful stop-arrival deliveries to player economy rewards.
+ *
+ * <p>The movement updater calls this connector when a vehicle reaches a stop.
+ * The connector handles unloading, loading the next cargo when possible,
+ * crediting delivery income, charging route-leg running costs, and notifying
+ * the UI through the optional money-changed callback.</p>
  */
 public class DeliveryRewardConnector {
     private final Player player;
@@ -26,10 +31,25 @@ public class DeliveryRewardConnector {
     private final RouteEconomyTracker routeEconomyTracker;
     private final Map<String, Stop> lastStopByVehicle = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a connector that uses legacy stop-type delivery behavior.
+     *
+     * @param player player whose money is updated
+     * @param incomeCalculator income calculator used for delivery rewards
+     * @param onMoneyChanged callback invoked after money changes, or {@code null}
+     */
     public DeliveryRewardConnector(Player player, DeliveryIncomeCalculator incomeCalculator, Runnable onMoneyChanged) {
         this(player, incomeCalculator, onMoneyChanged, null, null);
     }
 
+    /**
+     * Creates a connector that can resolve nearby cities and facilities from the map.
+     *
+     * @param player player whose money is updated
+     * @param incomeCalculator income calculator used for delivery rewards
+     * @param onMoneyChanged callback invoked after money changes, or {@code null}
+     * @param gameMap map used to locate delivery destinations adjacent to stops
+     */
     public DeliveryRewardConnector(
             Player player,
             DeliveryIncomeCalculator incomeCalculator,
@@ -39,6 +59,16 @@ public class DeliveryRewardConnector {
         this(player, incomeCalculator, onMoneyChanged, gameMap, null);
     }
 
+    /**
+     * Creates a connector with optional per-route economy tracking.
+     *
+     * @param player player whose money is updated
+     * @param incomeCalculator income calculator used for delivery rewards
+     * @param onMoneyChanged callback invoked after money changes, or {@code null}
+     * @param gameMap map used to locate delivery destinations adjacent to stops
+     * @param routeEconomyTracker tracker for per-route income and running costs, or {@code null}
+     * @throws IllegalArgumentException if player or incomeCalculator is {@code null}
+     */
     public DeliveryRewardConnector(
             Player player,
             DeliveryIncomeCalculator incomeCalculator,
@@ -61,6 +91,10 @@ public class DeliveryRewardConnector {
 
     /**
      * Handles a stop-arrival event and applies reward when delivery is successful.
+     *
+     * @param vehicle vehicle that reached the stop
+     * @param stop reached stop
+     * @return delivery outcome for this stop arrival
      */
     public DeliveryIncomeCalculator.DeliveryOutcome onStopArrival(Vehicle vehicle, Stop stop) {
         return onStopArrival(vehicle, stop, Double.NaN);
@@ -69,6 +103,11 @@ public class DeliveryRewardConnector {
     /**
      * Handles a stop-arrival event and applies delivery reward plus one
      * distance-based running cost for the completed route leg.
+     *
+     * @param vehicle vehicle that reached the stop
+     * @param stop reached stop
+     * @param travelledDistanceTiles completed route-leg distance, or {@link Double#NaN} to derive it from stops
+     * @return delivery outcome for this stop arrival
      */
     public DeliveryIncomeCalculator.DeliveryOutcome onStopArrival(
             Vehicle vehicle,

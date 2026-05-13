@@ -27,9 +27,15 @@ import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
 import com.transporttycoon.service.SaveGamePersistence.SaveStatus;
 
 /**
- * Disk-backed save-game repository using one .ttsave file per named save.
+ * Disk-backed save-game repository using one {@value #SAVE_EXTENSION} file per named save.
+ *
+ * <p>The repository owns save-name sanitization, save-directory creation, and
+ * compatibility checks for serialized save files. It reports controlled
+ * failures through {@link SaveGameException} so callers can show user-facing
+ * warnings instead of exposing low-level I/O errors.</p>
  */
 public class DiskSaveGameRepository implements SaveGameRepository {
+    /** File extension used for Mini Transport Tycoon save files. */
     public static final String SAVE_EXTENSION = ".ttsave";
 
     private static final String APP_DIRECTORY = ".mini-transport-tycoon";
@@ -37,6 +43,12 @@ public class DiskSaveGameRepository implements SaveGameRepository {
 
     private final Path saveDirectory;
 
+    /**
+     * Creates a repository rooted at the supplied directory.
+     *
+     * @param saveDirectory directory where save files are listed, written, and read
+     * @throws IllegalArgumentException if saveDirectory is {@code null}
+     */
     public DiskSaveGameRepository(Path saveDirectory) {
         if (saveDirectory == null) {
             throw new IllegalArgumentException("Save directory cannot be null");
@@ -44,15 +56,35 @@ public class DiskSaveGameRepository implements SaveGameRepository {
         this.saveDirectory = saveDirectory;
     }
 
+    /**
+     * Creates a repository using the default user-home save directory.
+     *
+     * @return disk repository rooted at {@code ~/.mini-transport-tycoon/saves}
+     */
     public static DiskSaveGameRepository defaultLocation() {
         String userHome = System.getProperty("user.home", ".");
         return new DiskSaveGameRepository(Path.of(userHome, APP_DIRECTORY, "saves"));
     }
 
+    /**
+     * Returns the directory used by this repository.
+     *
+     * @return configured save directory
+     */
     public Path saveDirectory() {
         return saveDirectory;
     }
 
+    /**
+     * Lists save files with loadability status.
+     *
+     * <p>Only regular files ending with {@link #SAVE_EXTENSION} are considered.
+     * Invalid files are returned with a non-valid status so the load dialog can
+     * explain the problem.</p>
+     *
+     * @return save entries sorted by newest modification time first
+     * @throws SaveGameException if the save directory cannot be created or listed
+     */
     @Override
     public List<SaveEntry> listSaves() throws SaveGameException {
         ensureSaveDirectoryExists();
@@ -74,6 +106,17 @@ public class DiskSaveGameRepository implements SaveGameRepository {
         }
     }
 
+    /**
+     * Writes a validated game snapshot to disk.
+     *
+     * <p>The player-facing name is trimmed and sanitized before it becomes a
+     * file name. Existing saves with the same sanitized name are overwritten.</p>
+     *
+     * @param saveName player-facing save name
+     * @param state game state to serialize
+     * @return metadata for the saved file after writing
+     * @throws SaveGameException if the name is invalid or the file cannot be written
+     */
     @Override
     public SaveEntry save(String saveName, SavedGameState state) throws SaveGameException {
         String cleanSaveName = validateSaveName(saveName);
@@ -100,6 +143,13 @@ public class DiskSaveGameRepository implements SaveGameRepository {
         return inspectSaveFile(target);
     }
 
+    /**
+     * Loads and validates a serialized save file by repository id.
+     *
+     * @param saveId file name identifier returned by this repository
+     * @return saved game state contained in the file
+     * @throws SaveGameException if the id is unsafe, missing, corrupted, incompatible, or unreadable
+     */
     @Override
     public SavedGameState load(String saveId) throws SaveGameException {
         ensureSaveDirectoryExists();

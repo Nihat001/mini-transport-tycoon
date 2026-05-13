@@ -37,8 +37,8 @@ import com.transporttycoon.model.tile.Tile;
  * @see Road The road model class
  * @see GameMap The map where roads are placed
  * @see com.transporttycoon.model.tile.Tile Tile provides buildability and cost modifiers
- * @see FR-02 Player shall be able to build roads
- * @see FR-03 Game shall prevent building on forbidden terrain
+ *
+ * <p>Related requirements: FR-02 and FR-03.</p>
  */
 public class RoadManager {
     private final GameMap map;

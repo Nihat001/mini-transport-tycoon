@@ -14,6 +14,10 @@ import com.transporttycoon.service.SaveGamePersistence.SaveStatus;
 
 /**
  * Validates saved game data before it is written to or restored from persistence.
+ *
+ * <p>The validator checks structural consistency only: map dimensions, required
+ * collections, referenced routes/stops, and basic value sanity. It does not
+ * repair invalid saves or apply restored state to the running game.</p>
  */
 public final class SaveGameStateValidator {
     private static final Set<Integer> SUPPORTED_SPEEDS = Set.of(1, 2, 4);
@@ -21,6 +25,12 @@ public final class SaveGameStateValidator {
     private SaveGameStateValidator() {
     }
 
+    /**
+     * Validates that a saved game snapshot can be safely written or restored.
+     *
+     * @param state saved game snapshot to validate
+     * @throws SaveGameException if required data is missing, inconsistent, or unsupported
+     */
     public static void validate(SavedGameState state) throws SaveGameException {
         if (state == null) {
             throw new SaveGameException(

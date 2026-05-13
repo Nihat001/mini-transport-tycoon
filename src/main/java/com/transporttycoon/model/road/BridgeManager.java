@@ -43,8 +43,8 @@ import com.transporttycoon.service.BridgeCostCalculator;
  * @see BridgeType The different bridge types
  * @see WaterTile Water tiles where bridges are placed
  * @see GameMap The map where bridges are placed
- * @see FR-03 Special structures may allow roads over forbidden terrain (bridges)
- * @see Issue #5 Implement Bridge logic for water tiles
+ *
+ * <p>Related requirement: FR-03. Related issue: bridge logic for water tiles.</p>
  */
 public class BridgeManager {
     /** Base construction cost for a bridge (used for default stone bridge). */

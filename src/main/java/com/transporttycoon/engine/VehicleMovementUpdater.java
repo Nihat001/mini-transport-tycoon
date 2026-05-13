@@ -135,8 +135,18 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         this.onStopReached = onStopReached;
     }
 
+    /**
+     * Callback invoked after a vehicle reaches a route stop.
+     */
     @FunctionalInterface
     public interface StopArrivalHandler {
+        /**
+         * Handles one completed stop arrival.
+         *
+         * @param vehicle vehicle that reached the stop
+         * @param stop reached stop
+         * @param travelledDistanceTiles distance travelled along the completed path segment
+         */
         void accept(Vehicle vehicle, Stop stop, double travelledDistanceTiles);
     }
 

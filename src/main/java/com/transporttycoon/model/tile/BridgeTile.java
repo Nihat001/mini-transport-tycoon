@@ -30,7 +30,8 @@ import com.transporttycoon.model.road.BridgeType;
  * @see TerrainTile
  * @see WaterTile
  * @see TileType
- * @see FR-03 Special structures may allow roads over forbidden terrain (e.g. bridges over water)
+ *
+ * <p>Related requirement: FR-03.</p>
  */
 public class BridgeTile extends TerrainTile {
     /** Construction cost multiplier for bridges (2.0x = 100% more expensive than plain roads). */
