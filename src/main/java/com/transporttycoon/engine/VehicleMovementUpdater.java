@@ -499,18 +499,13 @@ public class VehicleMovementUpdater implements DoubleConsumer {
         int toX = (int) vehicle.getHomeGarageX();
         int toY = (int) vehicle.getHomeGarageY();
 
-        System.out.println("[GARAGE] Computing path from (" + fromX + "," + fromY + ") to garage (" + toX + "," + toY + ")");
-
         // Already at garage
         if (fromX == toX && fromY == toY) {
             vehicle.setCurrentPath(null);
-            System.out.println("[GARAGE] Already at garage!");
             return true;
         }
 
         List<int[]> path = PathFinder.findPath(fromX, fromY, toX, toY, map);
-
-        System.out.println("[GARAGE] PathFinder result: " + (path.isEmpty() ? "NO PATH" : "PATH FOUND (" + path.size() + " waypoints)"));
 
         if (path.isEmpty()) {
             // No path found and not at garage — unreachable
