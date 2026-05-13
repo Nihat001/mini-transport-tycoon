@@ -36,6 +36,11 @@ public class LoadGameDialog extends Stage {
     private final Label messageLabel;
     private String selectedSaveName;
 
+    @FunctionalInterface
+    public interface LoadHandler {
+        boolean load(SaveListItem selectedSave);
+    }
+
     /**
      * Creates a load game dialog.
      *
@@ -51,7 +56,7 @@ public class LoadGameDialog extends Stage {
                 availableSaveNames.stream()
                         .map(saveName -> new SaveListItem(saveName, saveName, true, ""))
                         .toList(),
-                item -> onLoadConfirmed.accept(item.id()),
+                (Consumer<SaveListItem>) item -> onLoadConfirmed.accept(item.id()),
                 true);
     }
 
@@ -65,6 +70,16 @@ public class LoadGameDialog extends Stage {
     public LoadGameDialog(Stage owner,
                          java.util.Collection<SaveListItem> availableSaves,
                          Consumer<SaveListItem> onLoadConfirmed,
+                         boolean detailedItems) {
+        this(owner, availableSaves, selected -> {
+            onLoadConfirmed.accept(selected);
+            return true;
+        }, detailedItems);
+    }
+
+    public LoadGameDialog(Stage owner,
+                         java.util.Collection<SaveListItem> availableSaves,
+                         LoadHandler onLoadConfirmed,
                          boolean detailedItems) {
         if (owner == null || onLoadConfirmed == null) {
             throw new IllegalArgumentException("Owner and callback cannot be null");
@@ -132,9 +147,12 @@ public class LoadGameDialog extends Stage {
                 return;
             }
 
-            // Invoke callback with confirmed save name
-            onLoadConfirmed.accept(selected);
-            close();
+            boolean loaded = onLoadConfirmed.load(selected);
+            if (loaded) {
+                close();
+            } else {
+                messageLabel.setText("Save could not be loaded. It may have been deleted or moved.");
+            }
         });
 
         cancelButton.setOnAction(event -> {

@@ -437,7 +437,10 @@ public class MainApp extends Application {
         };
 
         saveMenuItem.setOnAction(e -> {
-            SaveGameDialog saveDialog = new SaveGameDialog(stage, loadExistingSaveNames(stage), saveName -> {
+            SaveGameDialog saveDialog = new SaveGameDialog(
+                    stage,
+                    loadExistingSaveNames(stage),
+                    (SaveGameDialog.SaveHandler) saveName -> {
                 try {
                     saveGamePersistence.save(
                             saveName,
@@ -448,11 +451,13 @@ public class MainApp extends Application {
                                     speedController.getSpeedMultiplier()));
                     infoPanel.setError("");
                     infoPanel.setStatus("Saved game: " + saveName);
+                    return true;
                 } catch (SaveGameException ex) {
                     infoPanel.setError("Could not save game: " + ex.getMessage());
                     showAlert(stage, Alert.AlertType.ERROR, "Save Game", "Save failed", ex.getMessage());
+                    return false;
                 }
-            });
+            }, true);
             saveDialog.showAndWait();
         });
 
@@ -999,14 +1004,26 @@ public class MainApp extends Application {
             return;
         }
 
-        LoadGameDialog loadDialog = new LoadGameDialog(stage, createLoadDialogItems(saves), selectedSave -> {
+        LoadGameDialog loadDialog = new LoadGameDialog(
+                stage,
+                createLoadDialogItems(saves),
+                (LoadGameDialog.LoadHandler) selectedSave -> {
             try {
                 SavedGameState state = saveGamePersistence.loadById(selectedSave.id());
                 Scene loadedScene = createGameScene(stage, state, state.width(), state.height());
                 stage.setScene(loadedScene);
                 stage.setTitle("Mini Transport Tycoon - Game");
+                return true;
             } catch (SaveGameException e) {
-                showAlert(stage, Alert.AlertType.ERROR, "Load Game", "Could not load save", e.getMessage());
+                showAlert(
+                        stage,
+                        e.status() == SaveGamePersistence.SaveStatus.MISSING
+                                ? Alert.AlertType.WARNING
+                                : Alert.AlertType.ERROR,
+                        "Load Game",
+                        "Could not load save",
+                        userFacingLoadError(e));
+                return false;
             }
         }, true);
         loadDialog.showAndWait();
@@ -1044,6 +1061,13 @@ public class MainApp extends Application {
         }
         return save.saveName() + "\nStatus: " + save.status().getDisplayName()
                 + "    Updated: " + timestamp;
+    }
+
+    private String userFacingLoadError(SaveGameException exception) {
+        if (exception.status() == SaveGamePersistence.SaveStatus.MISSING) {
+            return "Save file not found. It may have been deleted or moved.";
+        }
+        return exception.getMessage();
     }
 
     private int normalizeSimulationSpeed(int speedMultiplier) {

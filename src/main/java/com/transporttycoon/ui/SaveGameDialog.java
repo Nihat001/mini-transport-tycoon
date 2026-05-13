@@ -10,7 +10,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.control.TextInputDialog;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -35,10 +35,16 @@ import javafx.stage.Stage;
  */
 public class SaveGameDialog extends Stage {
 
-    private final TextInputDialog nameInputDialog;
-    private final ListView<String> existingSavesList;
-    private final Label messageLabel;
+    private ListView<String> existingSavesList;
+    private TextField saveNameField;
+    private Label messageLabel;
+    private List<String> existingSaveNames;
     private String selectedSaveName;
+
+    @FunctionalInterface
+    public interface SaveHandler {
+        boolean save(String saveName);
+    }
 
     /**
      * Creates a save game dialog.
@@ -53,7 +59,28 @@ public class SaveGameDialog extends Stage {
         if (owner == null || onSaveConfirmed == null) {
             throw new IllegalArgumentException("Owner and callback cannot be null");
         }
+        initialize(owner, existingSaveNames, saveName -> {
+            onSaveConfirmed.accept(saveName);
+            return true;
+        });
+    }
 
+    public SaveGameDialog(Stage owner,
+                         List<String> existingSaveNames,
+                         SaveHandler onSaveConfirmed,
+                         boolean keepOpenOnFailure) {
+        if (owner == null || onSaveConfirmed == null) {
+            throw new IllegalArgumentException("Owner and callback cannot be null");
+        }
+        initialize(owner, existingSaveNames, onSaveConfirmed);
+    }
+
+    private void initialize(
+            Stage owner,
+            List<String> existingSaveNames,
+            SaveHandler onSaveConfirmed
+    ) {
+        this.existingSaveNames = existingSaveNames != null ? List.copyOf(existingSaveNames) : List.of();
         initOwner(owner);
         initModality(Modality.APPLICATION_MODAL);
         setTitle("Save Game");
@@ -65,14 +92,16 @@ public class SaveGameDialog extends Stage {
         existingSavesLabel.setStyle("-fx-font-weight: bold;");
 
         existingSavesList = new ListView<>();
-        existingSavesList.getItems().addAll(existingSaveNames);
+        existingSavesList.getItems().addAll(this.existingSaveNames);
         existingSavesList.setPrefHeight(250);
+        existingSavesList.setPlaceholder(new Label("No saved games found."));
 
-        // Clicking on an existing save fills in the name field
-        existingSavesList.setOnMouseClicked(event -> {
-            String selected = existingSavesList.getSelectionModel().getSelectedItem();
-            if (selected != null) {
-                selectedSaveName = selected;
+        existingSavesList.getSelectionModel().selectedItemProperty().addListener((obs, oldValue, selected) -> {
+            String selectedSave = existingSavesList.getSelectionModel().getSelectedItem();
+            if (selectedSave != null) {
+                selectedSaveName = selectedSave;
+                saveNameField.setText(selectedSave);
+                messageLabel.setText("Selected existing save. Saving will overwrite it after confirmation.");
             }
         });
 
@@ -84,10 +113,15 @@ public class SaveGameDialog extends Stage {
         Label newSaveLabel = new Label("Save Name:");
         newSaveLabel.setStyle("-fx-font-weight: bold;");
 
-        nameInputDialog = new TextInputDialog();
-        nameInputDialog.setTitle("Save Game");
-        nameInputDialog.setHeaderText("Enter a name for this save:");
-        nameInputDialog.setContentText("Save name:");
+        saveNameField = new TextField();
+        saveNameField.setPromptText("Enter save name");
+        saveNameField.setPrefWidth(220);
+        saveNameField.textProperty().addListener((obs, oldValue, newValue) -> {
+            selectedSaveName = null;
+            if (newValue != null && !newValue.equals(existingSavesList.getSelectionModel().getSelectedItem())) {
+                existingSavesList.getSelectionModel().clearSelection();
+            }
+        });
 
         Label instructionsLabel = new Label(
             "Enter a new save name or select an existing save to overwrite."
@@ -103,13 +137,19 @@ public class SaveGameDialog extends Stage {
         messageLabel = new Label();
         messageLabel.setWrapText(true);
         messageLabel.setStyle("-fx-font-size: 11px;");
+        if (this.existingSaveNames.isEmpty()) {
+            messageLabel.setText("No existing saves yet. Enter a new save name.");
+        }
 
         saveButton.setOnAction(event -> {
-            String saveName;
+            String saveName = saveNameField.getText() != null ? saveNameField.getText().trim() : "";
+            String validationError = validateSaveName(saveName);
+            if (validationError != null) {
+                messageLabel.setText(validationError);
+                return;
+            }
 
-            if (selectedSaveName != null && !selectedSaveName.isEmpty()) {
-                // User selected an existing save - confirm overwrite
-                saveName = selectedSaveName;
+            if (existingSaveNameMatches(saveName)) {
                 boolean confirmOverwrite = showConfirmationDialog(owner,
                     "Overwrite Save",
                     "A save already exists with the name: " + saveName + "\n\nOverwrite it?");
@@ -117,26 +157,16 @@ public class SaveGameDialog extends Stage {
                     messageLabel.setText("Save cancelled.");
                     return;
                 }
+            }
+
+            boolean saved = onSaveConfirmed.save(saveName);
+            if (saved) {
+                selectedSaveName = saveName;
+                messageLabel.setText("Game saved: " + saveName);
+                close();
             } else {
-                // Prompt for new save name
-                Optional<String> nameResult = promptForSaveName(owner);
-                if (nameResult.isEmpty()) {
-                    messageLabel.setText("Save name required.");
-                    return;
-                }
-                saveName = nameResult.get();
+                messageLabel.setText("Save failed. Check the warning and try again.");
             }
-
-            // Validate save name
-            if (saveName.trim().isEmpty()) {
-                messageLabel.setText("Save name cannot be empty.");
-                return;
-            }
-
-            // Invoke callback with confirmed save name
-            onSaveConfirmed.accept(saveName);
-            messageLabel.setText("Game saved: " + saveName);
-            close();
         });
 
         cancelButton.setOnAction(event -> {
@@ -147,7 +177,7 @@ public class SaveGameDialog extends Stage {
         HBox buttonBox = new HBox(10, saveButton, cancelButton);
         buttonBox.setPadding(new Insets(8));
 
-        VBox rightPanel = new VBox(12, instructionsLabel, newSaveLabel, messageLabel, buttonBox);
+        VBox rightPanel = new VBox(12, instructionsLabel, newSaveLabel, saveNameField, messageLabel, buttonBox);
         rightPanel.setPadding(new Insets(12));
         VBox.setVgrow(messageLabel, Priority.ALWAYS);
 
@@ -168,21 +198,6 @@ public class SaveGameDialog extends Stage {
     }
 
     /**
-     * Prompts the user for a new save name via a simple dialog.
-     *
-     * @param owner the parent stage
-     * @return Optional containing the save name, or empty if cancelled
-     */
-    private Optional<String> promptForSaveName(Stage owner) {
-        TextInputDialog dialog = new TextInputDialog();
-        dialog.initOwner(owner);
-        dialog.setTitle("Save Game");
-        dialog.setHeaderText("Enter a save name:");
-        dialog.setContentText("Save name:");
-        return dialog.showAndWait();
-    }
-
-    /**
      * Shows a confirmation dialog to the user.
      *
      * @param owner     the parent stage
@@ -198,5 +213,19 @@ public class SaveGameDialog extends Stage {
         alert.setContentText(message);
         Optional<javafx.scene.control.ButtonType> result = alert.showAndWait();
         return result.isPresent() && result.get() == javafx.scene.control.ButtonType.OK;
+    }
+
+    private String validateSaveName(String saveName) {
+        if (saveName == null || saveName.isBlank()) {
+            return "Please enter a save name.";
+        }
+        if (saveName.contains("/") || saveName.contains("\\") || saveName.contains("..")) {
+            return "Save name cannot contain folder paths.";
+        }
+        return null;
+    }
+
+    private boolean existingSaveNameMatches(String saveName) {
+        return existingSaveNames.stream().anyMatch(existing -> existing.equalsIgnoreCase(saveName));
     }
 }
