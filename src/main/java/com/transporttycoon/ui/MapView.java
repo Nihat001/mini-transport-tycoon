@@ -17,6 +17,7 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.ImagePattern;
@@ -54,6 +55,7 @@ public class MapView extends Pane {
     private static final double MAP_MARGIN = 24.0;
     private static final double DEFAULT_VIEWPORT_WIDTH = 960.0;
     private static final double DEFAULT_VIEWPORT_HEIGHT = 640.0;
+    private static final double CAMERA_EPSILON = 0.01;
     private static final double SPRITE_OPACITY_THRESHOLD = 0.10;
     private static final String MAP_BACKGROUND_STYLE = "-fx-background-color: #26382f;";
         private static final String[] CITY_BUILDING_SPRITES = new String[] {
@@ -154,6 +156,7 @@ public class MapView extends Pane {
     // Camera offset in screen-space pixels.
     private double cameraOffsetX = 0.0;
     private double cameraOffsetY = 0.0;
+    private boolean renderQueued = false;
 
     /**
      * Creates a new map view with no map loaded.
@@ -170,9 +173,11 @@ public class MapView extends Pane {
         setMinSize(0.0, 0.0);
         setPrefSize(DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT);
         setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        vehicleLayer.setPickOnBounds(false);
         addEventFilter(MouseEvent.MOUSE_PRESSED, this::handleMapMousePressed);
         addEventFilter(MouseEvent.MOUSE_DRAGGED, this::handleMapMouseDragged);
         addEventFilter(MouseEvent.MOUSE_RELEASED, this::handleMapMouseReleased);
+        addEventHandler(MouseEvent.MOUSE_CLICKED, this::handleUnconsumedMapClick);
 
         widthProperty().addListener((obs, oldWidth, newWidth) -> requestRender());
         heightProperty().addListener((obs, oldHeight, newHeight) -> requestRender());
@@ -279,6 +284,16 @@ public class MapView extends Pane {
         if (tileDragEndHandler != null) {
             tileDragEndHandler.run();
         }
+    }
+
+    private void handleUnconsumedMapClick(MouseEvent event) {
+        if (event.isConsumed() || event.getButton() != MouseButton.PRIMARY) {
+            return;
+        }
+
+        Point2D panePoint = sceneToLocal(event.getSceneX(), event.getSceneY());
+        dispatchTileClickAt(panePoint);
+        event.consume();
     }
 
     private Optional<TileCoordinate> findTileAtMouseEvent(MouseEvent event) {
@@ -413,16 +428,36 @@ public class MapView extends Pane {
      *
      * @param deltaX horizontal delta in pixels
      * @param deltaY vertical delta in pixels
+     * @return true when the camera moved and a render was requested
      */
-    public void panBy(double deltaX, double deltaY) {
+    public boolean panBy(double deltaX, double deltaY) {
+        if (gameMap == null) {
+            return false;
+        }
+
+        double previousOffsetX = cameraOffsetX;
+        double previousOffsetY = cameraOffsetY;
+        cameraOffsetX += deltaX;
+        cameraOffsetY += deltaY;
+        clampCameraOffsets(computeMapDimensions());
+
+        if (isSameCameraPosition(previousOffsetX, previousOffsetY)) {
+            return false;
+        }
+
+        requestRender();
+        return true;
+    }
+
+    /**
+     * Centers the viewport on the middle of the active map.
+     */
+    public void centerOnMap() {
         if (gameMap == null) {
             return;
         }
 
-        cameraOffsetX += deltaX;
-        cameraOffsetY += deltaY;
-        clampCameraOffsets(computeMapDimensions());
-        requestRender();
+        centerOnTile(gameMap.getWidth() / 2.0, gameMap.getHeight() / 2.0);
     }
 
     /**
@@ -439,6 +474,8 @@ public class MapView extends Pane {
         MapDimensions mapDimensions = computeMapDimensions();
         double viewportWidth = getViewportWidth();
         double viewportHeight = getViewportHeight();
+        double previousOffsetX = cameraOffsetX;
+        double previousOffsetY = cameraOffsetY;
 
         IsometricProjection.ScreenPoint basePoint =
                 projection.tileToScreen(tileX, tileY, mapDimensions.baseOriginX(), mapDimensions.baseOriginY());
@@ -446,7 +483,9 @@ public class MapView extends Pane {
         cameraOffsetX = (viewportWidth / 2.0) - basePoint.x();
         cameraOffsetY = (viewportHeight / 2.0) - basePoint.y();
         clampCameraOffsets(mapDimensions);
-        requestRender();
+        if (!isSameCameraPosition(previousOffsetX, previousOffsetY)) {
+            requestRender();
+        }
     }
 
     /**
@@ -494,11 +533,20 @@ public class MapView extends Pane {
     }
 
     private void requestRender() {
-        if (Platform.isFxApplicationThread()) {
-            renderMap();
-        } else {
-            Platform.runLater(this::renderMap);
+        if (renderQueued) {
+            return;
         }
+
+        renderQueued = true;
+        Platform.runLater(() -> {
+            renderQueued = false;
+            renderMap();
+        });
+    }
+
+    private boolean isSameCameraPosition(double previousOffsetX, double previousOffsetY) {
+        return Math.abs(cameraOffsetX - previousOffsetX) < CAMERA_EPSILON
+                && Math.abs(cameraOffsetY - previousOffsetY) < CAMERA_EPSILON;
     }
 
     /**
@@ -523,7 +571,7 @@ public class MapView extends Pane {
         renderGarageMarkers(context);
         renderAvailableStops(context, collectAssignedStopKeys());
         renderRouteStopMarkers(context);
-        renderLocationLabels(context);
+        renderLocationLabels(context, visibleBounds);
         renderVehicles(context);
         renderSelection(context);
     }
@@ -1008,6 +1056,9 @@ public class MapView extends Pane {
         if (isFacilityKind(facilityName, "Farm")) {
             return new String[] {"assets/buildings/farm.png"};
         }
+        if (isFacilityKind(facilityName, "Steel Mill")) {
+            return new String[] {"assets/buildings/steel_mill.png"};
+        }
         if (isFacilityKind(facilityName, "Factory")) {
             return new String[] {
                     "assets/buildings/buildingTiles_085.png",
@@ -1018,12 +1069,17 @@ public class MapView extends Pane {
     }
 
     private boolean isFacilityKind(String facilityName, String kind) {
-        return facilityName != null && facilityName.contains(" " + kind);
+        return facilityName != null
+                && (facilityName.equals(kind) || facilityName.contains(" " + kind));
     }
 
-    private void renderLocationLabels(RenderContext context) {
+    private void renderLocationLabels(RenderContext context, ViewportTileBounds visibleBounds) {
         if (gameMap.getCities() != null) {
             for (City city : gameMap.getCities()) {
+                if (!overlapsVisibleBounds(
+                        city.getStartX(), city.getStartY(), city.getWidth(), city.getHeight(), visibleBounds)) {
+                    continue;
+                }
                 drawMapLabel(
                         city.getName(),
                         city.getStartX(),
@@ -1037,6 +1093,11 @@ public class MapView extends Pane {
 
         if (gameMap.getFacilities() != null) {
             for (IndustrialFacility facility : gameMap.getFacilities()) {
+                if (!overlapsVisibleBounds(
+                        facility.getStartX(), facility.getStartY(),
+                        facility.getWidth(), facility.getHeight(), visibleBounds)) {
+                    continue;
+                }
                 drawMapLabel(
                         facility.getName(),
                         facility.getStartX(),
