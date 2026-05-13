@@ -19,6 +19,11 @@ public class EconomyUpdater implements DoubleConsumer {
     private static final double DEFAULT_MAINTENANCE_PERIOD_SECONDS = 1.0;
 
     private final Supplier<List<Garage>> garageSupplier;
+    private final Player player;
+    private final Runnable onMoneyChanged;
+    private final double maintenancePeriodSeconds;
+    
+    private double timeSinceLastMaintenance = 0.0;
     private EconomySnapshot lastSnapshot;
 
     /**
@@ -58,11 +63,18 @@ public class EconomyUpdater implements DoubleConsumer {
             throw new IllegalArgumentException("Maintenance period must be positive");
         }
         this.garageSupplier = garageSupplier;
+        this.player = player;
+        this.onMoneyChanged = onMoneyChanged;
+        this.maintenancePeriodSeconds = maintenancePeriodSeconds;
         this.lastSnapshot = EconomySnapshot.empty();
     }
 
     /**
      * Applies one economy update tick.
+     *
+     * <p>Per the original design, this updater does <em>not</em> apply transport
+     * income or running costs — those are handled by stop-arrival events.
+     * Maintenance costs are handled by {@link VehicleMaintenanceUpdater}.</p>
      *
      * @param deltaSeconds elapsed simulation time in seconds
      */
@@ -71,14 +83,9 @@ public class EconomyUpdater implements DoubleConsumer {
         if (deltaSeconds <= 0.0) {
             return;
         }
-
-        List<Garage> garages = garageSupplier.get();
-        if (garages == null) {
-            return;
-        }
-
         lastSnapshot = EconomySnapshot.empty();
     }
+
 
     /**
      * Returns the most recent economy calculation snapshot.

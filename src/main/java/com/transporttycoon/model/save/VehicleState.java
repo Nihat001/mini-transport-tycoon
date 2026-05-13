@@ -20,7 +20,8 @@ public record VehicleState(
         int routeDirection,
         double homeGarageX,
         double homeGarageY,
-        boolean returningToGarage
+        boolean returningToGarage,
+        int purchaseYear
 ) implements Serializable {
     private static final long serialVersionUID = 1L;
 }

@@ -212,6 +212,7 @@ public class SaveGameRestoreService {
         vehicle.setPosition(vehicleState.positionX(), vehicleState.positionY());
         vehicle.setHomeGarage(vehicleState.homeGarageX(), vehicleState.homeGarageY());
         vehicle.setStatus(vehicleState.status() != null ? vehicleState.status() : VehicleStatus.IDLE);
+        vehicle.setPurchaseYear(vehicleState.purchaseYear());
 
         int clampedLoad = Math.max(0, Math.min(vehicle.getCapacity(), vehicleState.currentLoad()));
         if (vehicleState.cargoType() != null) {

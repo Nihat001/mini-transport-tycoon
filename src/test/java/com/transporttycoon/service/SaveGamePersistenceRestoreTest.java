@@ -346,7 +346,8 @@ class SaveGamePersistenceRestoreTest {
                             vehicle.routeDirection(),
                             vehicle.homeGarageX(),
                             vehicle.homeGarageY(),
-                            vehicle.returningToGarage()))
+                            vehicle.returningToGarage(),
+                            vehicle.purchaseYear()))
                     .toList();
         }
 

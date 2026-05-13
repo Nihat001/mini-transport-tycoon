@@ -174,10 +174,25 @@ public class VehicleMovementUpdater implements DoubleConsumer {
     // -------------------------------------------------------------------------
 
     private void updateVehicle(Vehicle vehicle, double deltaSeconds) {
-        // Skip vehicles that are broken or in maintenance
+        // Skip vehicles that are broken — they cannot move
         VehicleStatus status = vehicle.getStatus();
-        if (status == VehicleStatus.BROKEN || status == VehicleStatus.MAINTENANCE) {
+        if (status == VehicleStatus.BROKEN) {
             return;
+        }
+
+        // MAINTENANCE: vehicle is at the garage being serviced
+        if (status == VehicleStatus.MAINTENANCE) {
+            double dwell = vehicle.getMaintenanceDwellRemaining();
+            if (dwell > 0.0) {
+                vehicle.setMaintenanceDwellRemaining(dwell - deltaSeconds);
+                return;
+            }
+            // Maintenance complete — clear flags and fall through to resume route
+            vehicle.setMaintenanceDwellRemaining(0.0);
+            vehicle.setScheduledForMaintenance(false);
+            vehicle.setReturningToGarage(false);
+            vehicle.setStatus(VehicleStatus.IDLE);
+            status = VehicleStatus.IDLE;
         }
 
         // Vehicle already IDLE and done returning — nothing to do
@@ -329,10 +344,16 @@ public class VehicleMovementUpdater implements DoubleConsumer {
      * </ul>
      */
     private void onReachedStop(Vehicle vehicle, Route route) {
-        // If the vehicle was returning to garage, it has arrived home — go IDLE.
+        // If the vehicle was returning to garage, it has arrived home.
         if (vehicle.isReturningToGarage()) {
-            vehicle.setStatus(VehicleStatus.IDLE);
             vehicle.setCurrentPath(null);
+            if (vehicle.isScheduledForMaintenance()) {
+                // Start maintenance dwell — VehicleMovementUpdater will tick it down
+                vehicle.setStatus(VehicleStatus.MAINTENANCE);
+            } else {
+                // Normal linear-route end — park idle
+                vehicle.setStatus(VehicleStatus.IDLE);
+            }
             return;
         }
 
