@@ -53,7 +53,10 @@ public class Minimap extends Pane {
      */
     public Minimap() {
         this.gameMap = null;
-        setStyle("-fx-border-color: gray; -fx-background-color: #222;");
+        getStyleClass().add("minimap-view");
+        setMinSize(0.0, 0.0);
+        setMaxSize(USE_PREF_SIZE, USE_PREF_SIZE);
+        setPickOnBounds(true);
     }
 
     /**
@@ -66,6 +69,7 @@ public class Minimap extends Pane {
         invalidateMapLayer();
         if (gameMap != null) {
             calculateScaleFactor();
+            resizeToPlayableMap();
         }
         requestRender();
     }
@@ -162,6 +166,7 @@ public class Minimap extends Pane {
         double tileSize = MINI_TILE_SIZE * scaleFactor;
         double minimapWidth = gameMap.getWidth() * tileSize;
         double minimapHeight = gameMap.getHeight() * tileSize;
+        resizeToPlayableMap(minimapWidth, minimapHeight);
 
         getChildren().add(getOrCreateMapLayer(tileSize, minimapWidth, minimapHeight));
 
@@ -296,11 +301,16 @@ public class Minimap extends Pane {
     }
 
     private void renderViewport(double tileSize) {
+        int x = clamp(viewPortX, 0, Math.max(0, gameMap.getWidth() - 1));
+        int y = clamp(viewPortY, 0, Math.max(0, gameMap.getHeight() - 1));
+        int width = Math.max(1, Math.min(viewPortWidth, gameMap.getWidth() - x));
+        int height = Math.max(1, Math.min(viewPortHeight, gameMap.getHeight() - y));
+
         Rectangle viewPortRect = new Rectangle(
-                viewPortX * tileSize,
-                viewPortY * tileSize,
-                viewPortWidth * tileSize,
-                viewPortHeight * tileSize
+                x * tileSize,
+                y * tileSize,
+                width * tileSize,
+                height * tileSize
         );
         viewPortRect.setFill(Color.TRANSPARENT);
         viewPortRect.setStroke(Color.WHITE);
@@ -321,6 +331,21 @@ public class Minimap extends Pane {
         y = Math.max(0, Math.min(y, gameMap.getHeight() - 1));
 
         clickHandler.accept(x, y);
+    }
+
+    private void resizeToPlayableMap() {
+        if (gameMap == null) {
+            setPrefSize(MAX_SIZE, MAX_SIZE);
+            return;
+        }
+        double tileSize = MINI_TILE_SIZE * scaleFactor;
+        resizeToPlayableMap(gameMap.getWidth() * tileSize, gameMap.getHeight() * tileSize);
+    }
+
+    private void resizeToPlayableMap(double width, double height) {
+        setPrefSize(width, height);
+        setMinSize(width, height);
+        setMaxSize(width, height);
     }
 
     private Color getMinimapColor(TileType type) {
@@ -364,6 +389,10 @@ public class Minimap extends Pane {
         return facilityName != null && facilityName.contains(" " + kind);
     }
 
+    private int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(value, max));
+    }
+
     /**
      * Gets the preferred width for this minimap based on map size.
      *
@@ -374,7 +403,7 @@ public class Minimap extends Pane {
             return MAX_SIZE;
         }
         double tileSize = MINI_TILE_SIZE * scaleFactor;
-        return Math.min(MAX_SIZE, gameMap.getWidth() * tileSize + 4);
+        return Math.min(MAX_SIZE, gameMap.getWidth() * tileSize);
     }
 
     /**
@@ -387,6 +416,6 @@ public class Minimap extends Pane {
             return MAX_SIZE;
         }
         double tileSize = MINI_TILE_SIZE * scaleFactor;
-        return Math.min(MAX_SIZE, gameMap.getHeight() * tileSize + 4);
+        return Math.min(MAX_SIZE, gameMap.getHeight() * tileSize);
     }
 }

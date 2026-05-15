@@ -4,7 +4,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.effect.DropShadow;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
@@ -34,7 +33,7 @@ public class MainMenuView extends StackPane {
             throw new IllegalArgumentException("Main menu callbacks cannot be null");
         }
 
-        setStyle("-fx-background-color: #203523;");
+        getStyleClass().add("main-menu-root");
 
         Pane background = createMenuBackground();
         Rectangle dimOverlay = new Rectangle();
@@ -44,8 +43,8 @@ public class MainMenuView extends StackPane {
 
         VBox menuPanel = createMenuPanel(onNewGame, onLoadGame, onExit);
 
-        Label footer = new Label("Milestone 3  |  ELTE Software Technology");
-        footer.setStyle("-fx-font-size: 11px; -fx-text-fill: rgba(236, 244, 232, 0.78);");
+        Label footer = new Label(Branding.GAME_TITLE + "  |  ELTE Software Technology");
+        footer.getStyleClass().add("main-menu-footer");
         StackPane.setAlignment(footer, Pos.BOTTOM_CENTER);
         StackPane.setMargin(footer, new Insets(0, 0, 18, 0));
 
@@ -138,27 +137,16 @@ public class MainMenuView extends StackPane {
         panel.setAlignment(Pos.CENTER);
         panel.setPadding(new Insets(38, 42, 34, 42));
         panel.setMaxWidth(430);
-        panel.setStyle("""
-                -fx-background-color: rgba(246, 250, 240, 0.93);
-                -fx-background-radius: 10px;
-                -fx-border-color: rgba(50, 79, 45, 0.55);
-                -fx-border-width: 1px;
-                -fx-border-radius: 10px;
-                """);
-        panel.setEffect(new DropShadow(28.0, Color.color(0.0, 0.0, 0.0, 0.36)));
+        panel.getStyleClass().add("main-menu-card");
 
-        Label title = new Label("Mini Transport Tycoon");
-        title.setStyle("""
-                -fx-font-size: 38px;
-                -fx-font-weight: bold;
-                -fx-text-fill: #203523;
-                """);
+        Label title = new Label(Branding.GAME_TITLE);
+        title.getStyleClass().add("main-menu-title");
         title.setWrapText(true);
         title.setAlignment(Pos.CENTER);
         title.setMaxWidth(360);
 
-        Label subtitle = new Label("Build routes. Transport goods. Grow profit.");
-        subtitle.setStyle("-fx-font-size: 13px; -fx-text-fill: #5a684e;");
+        Label subtitle = new Label(Branding.TAGLINE);
+        subtitle.getStyleClass().add("main-menu-subtitle");
         subtitle.setAlignment(Pos.CENTER);
 
         VBox buttons = new VBox(11);
@@ -177,7 +165,7 @@ public class MainMenuView extends StackPane {
         buttons.getChildren().addAll(newGameButton, loadGameButton, exitButton);
 
         Label hint = new Label("2.5D transport management demo");
-        hint.setStyle("-fx-font-size: 11px; -fx-text-fill: #7b856f;");
+        hint.getStyleClass().add("main-menu-hint");
 
         panel.getChildren().addAll(title, subtitle, buttons, hint);
         return panel;
@@ -190,88 +178,23 @@ public class MainMenuView extends StackPane {
         button.setPrefHeight(BUTTON_HEIGHT);
         button.setMinHeight(BUTTON_HEIGHT);
         button.setFocusTraversable(true);
-        button.setStyle(buttonStyle(tone, ButtonState.NORMAL));
-        button.setOnMouseEntered(event -> button.setStyle(buttonStyle(tone, ButtonState.HOVER)));
-        button.setOnMouseExited(event -> button.setStyle(buttonStyle(tone, ButtonState.NORMAL)));
-        button.setOnMousePressed(event -> button.setStyle(buttonStyle(tone, ButtonState.PRESSED)));
-        button.setOnMouseReleased(event -> {
-            if (button.isHover()) {
-                button.setStyle(buttonStyle(tone, ButtonState.HOVER));
-            } else {
-                button.setStyle(buttonStyle(tone, ButtonState.NORMAL));
-            }
-        });
-        button.focusedProperty().addListener((obs, wasFocused, isFocused) -> {
-            if (isFocused) {
-                button.setStyle(buttonStyle(tone, ButtonState.FOCUSED));
-            } else {
-                button.setStyle(buttonStyle(tone, ButtonState.NORMAL));
-            }
-        });
+        button.getStyleClass().addAll("main-menu-button", tone.styleClass());
         return button;
     }
 
-    private String buttonStyle(ButtonTone tone, ButtonState state) {
-        String background;
-        String text;
-        String border;
+    private enum ButtonTone {
+        PRIMARY("menu-button-primary"),
+        SECONDARY("menu-button-secondary"),
+        DANGER("menu-button-danger");
 
-        switch (tone) {
-            case PRIMARY -> {
-                background = switch (state) {
-                    case HOVER, FOCUSED -> "#3f9d47";
-                    case PRESSED -> "#2e7834";
-                    default -> "#357f3a";
-                };
-                text = "#ffffff";
-                border = "#245a29";
-            }
-            case SECONDARY -> {
-                background = switch (state) {
-                    case HOVER, FOCUSED -> "#edf2e6";
-                    case PRESSED -> "#d8e0d1";
-                    default -> "#f7f9f2";
-                };
-                text = "#263528";
-                border = "#a9b79d";
-            }
-            case DANGER -> {
-                background = switch (state) {
-                    case HOVER, FOCUSED -> "#b75a48";
-                    case PRESSED -> "#884032";
-                    default -> "#9f4d3e";
-                };
-                text = "#ffffff";
-                border = "#743529";
-            }
-            default -> throw new IllegalStateException("Unexpected button tone: " + tone);
+        private final String styleClass;
+
+        ButtonTone(String styleClass) {
+            this.styleClass = styleClass;
         }
 
-        String focusRing = state == ButtonState.FOCUSED ? " -fx-effect: dropshadow(gaussian, rgba(64, 141, 214, 0.45), 10, 0.35, 0, 0);" : "";
-        return String.format("""
-                -fx-background-color: %s;
-                -fx-text-fill: %s;
-                -fx-font-size: 14px;
-                -fx-font-weight: bold;
-                -fx-background-radius: 7px;
-                -fx-border-color: %s;
-                -fx-border-radius: 7px;
-                -fx-border-width: 1px;
-                -fx-cursor: hand;
-                %s
-                """, background, text, border, focusRing);
-    }
-
-    private enum ButtonTone {
-        PRIMARY,
-        SECONDARY,
-        DANGER
-    }
-
-    private enum ButtonState {
-        NORMAL,
-        HOVER,
-        PRESSED,
-        FOCUSED
+        private String styleClass() {
+            return styleClass;
+        }
     }
 }

@@ -1,6 +1,6 @@
-# Mini Transport Tycoon
+# Paprika Transit
 
-Mini Transport Tycoon is a Java/JavaFX transport management game inspired by classic Transport Tycoon-style gameplay. The player builds a road transport network between generated cities and industrial facilities, buys vehicles, assigns routes, transports goods and passengers, earns income, manages costs, and tries to avoid bankruptcy.
+Paprika Transit is a Java/JavaFX transport management game inspired by classic Transport Tycoon-style gameplay. The player builds a road transport network between generated cities and industrial facilities, buys vehicles, assigns routes, transports goods and passengers, earns income, manages costs, and tries to avoid bankruptcy.
 
 The game uses a tile-based 2.5D/isometric map with roads, bridges, stops, garages, vehicles, a minimap, save/load support, simulation speed controls, and user-facing feedback for invalid actions.
 
