@@ -6,7 +6,7 @@
     <groupId>com.transporttycoon</groupId>
     <artifactId>mini-transport-tycoon</artifactId>
     <version>1.0-SNAPSHOT</version>
-    <name>Mini Transport Tycoon</name>
+    <name>Paprika Transit</name>
 
     <properties>
         <maven.compiler.source>17</maven.compiler.source>

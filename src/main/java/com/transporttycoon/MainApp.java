@@ -43,7 +43,9 @@ import com.transporttycoon.service.SaveGamePersistence.SaveEntry;
 import com.transporttycoon.service.SaveGamePersistence.SaveGameException;
 import com.transporttycoon.service.SaveGameRestoreService;
 import com.transporttycoon.service.SaveGameStateCaptureService;
+import com.transporttycoon.ui.Branding;
 import com.transporttycoon.ui.GaragePane;
+import com.transporttycoon.ui.GameIconLoader;
 import com.transporttycoon.ui.LoadGameDialog;
 import com.transporttycoon.ui.LoadGameDialog.SaveListItem;
 import com.transporttycoon.ui.MainMenuView;
@@ -52,11 +54,11 @@ import com.transporttycoon.ui.Minimap;
 import com.transporttycoon.ui.ObjectInfoPanel;
 import com.transporttycoon.ui.RouteEconomyDialog;
 import com.transporttycoon.ui.SaveGameDialog;
-import com.transporttycoon.ui.UIStyles;
 
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -82,6 +84,7 @@ import javafx.stage.Stage;
  * </p>
  */
 public class MainApp extends Application {
+    private static final String GAME_UI_STYLESHEET = "/styles/game-ui.css";
 
     /**
      * Enumeration of available build tools.
@@ -143,7 +146,8 @@ public class MainApp extends Application {
      */
     @Override
     public void start(Stage stage) {
-        stage.setTitle("Mini Transport Tycoon");
+        GameIconLoader.applyTo(stage);
+        stage.setTitle(Branding.GAME_TITLE);
         stage.setOnCloseRequest(event -> stopActiveSimulationEngine());
 
         showMainMenu(stage);
@@ -151,6 +155,7 @@ public class MainApp extends Application {
     }
 
     private void showMainMenu(Stage stage) {
+        stage.setTitle(Branding.GAME_TITLE);
         MainMenuView mainMenuView = new MainMenuView(
                 () -> {
                     Optional<MapSizePreset> sizePreset = promptMapSize(stage);
@@ -164,13 +169,15 @@ public class MainApp extends Application {
                             sizePreset.get().getWidth(),
                             sizePreset.get().getHeight());
                     stage.setScene(gameScene);
-                    stage.setTitle("Mini Transport Tycoon - Game");
+                    stage.setTitle(Branding.GAME_WINDOW_TITLE);
                 },
                 () -> showLoadGameDialog(stage),
                 stage::close
         );
 
-        stage.setScene(new Scene(mainMenuView, 1000, 700));
+        Scene menuScene = new Scene(mainMenuView, 1000, 700);
+        applyGameStylesheet(menuScene);
+        stage.setScene(menuScene);
     }
 
     private Scene createGameScene(Stage stage, SavedGameState initialState, int mapWidth, int mapHeight) {
@@ -180,13 +187,15 @@ public class MainApp extends Application {
         AtomicBoolean gameOver = new AtomicBoolean(false);
 
         BorderPane root = new BorderPane();
+        root.getStyleClass().add("game-root");
 
-        Label titleLabel = new Label("Mini Transport Tycoon");
-        titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
+        Label titleLabel = new Label(Branding.GAME_TITLE);
+        titleLabel.getStyleClass().add("game-title");
 
         Player player = new Player(initialState != null ? initialState.playerMoney() : 10000);
         ConstructionCostManager constructionCostManager = new ConstructionCostManager();
         Label moneyLabel = new Label("Money: $" + player.getMoney());
+        moneyLabel.getStyleClass().add("status-pill");
         Runnable refreshMoneyLabel = () -> {
             Runnable updateMoneyLabel = () ->
                     moneyLabel.setText("Money: $" + (long) Math.floor(player.getMoney()));
@@ -199,6 +208,7 @@ public class MainApp extends Application {
 
         SimulationClock simulationClock = new SimulationClock();
         Label dateLabel = new Label("Date: " + simulationClock.getFormattedDate());
+        dateLabel.getStyleClass().add("status-pill");
         Runnable refreshDateLabel = () -> {
             String text = "Date: " + simulationClock.getFormattedDate();
             if (Platform.isFxApplicationThread()) {
@@ -215,6 +225,7 @@ public class MainApp extends Application {
         BridgeManager bridgeManager = new BridgeManager(gameMap);
 
         MapView mapView = new MapView();
+        mapView.getStyleClass().add("map-view");
         mapView.setGameMap(gameMap);
         mapView.setGarages(gameMap.getGarages());
         mapView.syncVehiclesFromGarages();
@@ -320,13 +331,13 @@ public class MainApp extends Application {
 
         // Simulation controls with consistent styling (M3-34)
         Button simulationButton = new Button("▶ Start Simulation");
-        simulationButton.setStyle(UIStyles.STYLE_BUTTON_PRIMARY);
+        simulationButton.getStyleClass().addAll("control-button", "primary");
 
         Label simulationStatusIcon = new Label("⏸");
-        simulationStatusIcon.setStyle(UIStyles.STYLE_LABEL_MUTED);
+        simulationStatusIcon.getStyleClass().addAll("simulation-icon", "paused");
 
         Label simulationLabel = new Label("Paused @ 1x");
-        simulationLabel.setStyle(UIStyles.STYLE_LABEL_MUTED);
+        simulationLabel.getStyleClass().addAll("simulation-label", "paused");
         ToggleGroup speedGroup = new ToggleGroup();
         ToggleButton speed1xButton = new ToggleButton("1x");
         ToggleButton speed2xButton = new ToggleButton("2x");
@@ -339,7 +350,10 @@ public class MainApp extends Application {
             case 4 -> speed4xButton.setSelected(true);
             default -> speed1xButton.setSelected(true);
         }
-        HBox speedButtons = new HBox(UIStyles.SPACING_SMALL, speed1xButton, speed2xButton, speed4xButton);
+        speed1xButton.getStyleClass().add("speed-button");
+        speed2xButton.getStyleClass().add("speed-button");
+        speed4xButton.getStyleClass().add("speed-button");
+        HBox speedButtons = new HBox(4, speed1xButton, speed2xButton, speed4xButton);
         Button[] buildButtons = new Button[6];
 
         // Enhanced simulation status refresh (M3-33)
@@ -349,18 +363,18 @@ public class MainApp extends Application {
 
             if (running) {
                 simulationButton.setText("⏸ Pause Simulation");
-                simulationButton.setStyle(UIStyles.STYLE_BUTTON_WARNING);
+                setStyleState(simulationButton, "primary", "warning");
                 simulationStatusIcon.setText("▶");
-                simulationStatusIcon.setStyle(UIStyles.getSimulationStatusStyle(true));
+                setStyleState(simulationStatusIcon, "paused", "running");
                 simulationLabel.setText("Running @ " + speed + "x");
-                simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(true));
+                setStyleState(simulationLabel, "paused", "running");
             } else {
                 simulationButton.setText("▶ Start Simulation");
-                simulationButton.setStyle(UIStyles.STYLE_BUTTON_PRIMARY);
+                setStyleState(simulationButton, "warning", "primary");
                 simulationStatusIcon.setText("⏸");
-                simulationStatusIcon.setStyle(UIStyles.getSimulationStatusStyle(false));
+                setStyleState(simulationStatusIcon, "running", "paused");
                 simulationLabel.setText("Paused @ " + speed + "x");
-                simulationLabel.setStyle(UIStyles.getSimulationStatusStyle(false));
+                setStyleState(simulationLabel, "running", "paused");
             }
         };
 
@@ -431,11 +445,7 @@ public class MainApp extends Application {
             }
         };
 
-        Runnable refreshSpeedButtonStyles = () -> {
-            speed1xButton.setStyle(speed1xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
-            speed2xButton.setStyle(speed2xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
-            speed4xButton.setStyle(speed4xButton.isSelected() ? UIStyles.STYLE_BUTTON_SELECTED : UIStyles.STYLE_BUTTON_DEFAULT);
-        };
+        Runnable refreshSpeedButtonStyles = speedButtons::requestLayout;
 
         saveMenuItem.setOnAction(e -> {
             SaveGameDialog saveDialog = new SaveGameDialog(
@@ -467,7 +477,7 @@ public class MainApp extends Application {
         exitMenuItem.setOnAction(e -> {
             stopActiveSimulationEngine();
             showMainMenu(stage);
-            stage.setTitle("Mini Transport Tycoon");
+            stage.setTitle(Branding.GAME_TITLE);
         });
 
         // Simulation button with status feedback (M3-33)
@@ -531,19 +541,24 @@ public class MainApp extends Application {
         refreshSimulationDisplay.run();
 
         Label hint = new Label("Click a garage on the map (Select Tool) to open it.");
-        hint.setStyle("-fx-font-style: italic; -fx-text-fill: #555;");
+        hint.getStyleClass().add("header-hint");
 
         // Status bar with improved simulation controls (M3-33)
-        HBox simulationControlBox = new HBox(8, simulationStatusIcon, simulationButton, new Label("Speed:"), speedButtons, simulationLabel);
-        simulationControlBox.setStyle("-fx-alignment: center-left;");
+        Label speedLabel = new Label("Speed:");
+        speedLabel.getStyleClass().add("speed-label");
+        HBox simulationControlBox = new HBox(8, simulationStatusIcon, simulationButton, speedLabel, speedButtons, simulationLabel);
+        simulationControlBox.getStyleClass().add("simulation-controls");
+        simulationControlBox.setAlignment(Pos.CENTER_LEFT);
         HBox statusBar = new HBox(14, titleLabel, moneyLabel, dateLabel, simulationControlBox, hint);
         statusBar.setPadding(new Insets(10));
+        statusBar.getStyleClass().add("status-bar");
 
         VBox topLayout = new VBox(menuBar, statusBar);
+        topLayout.getStyleClass().add("top-layout");
+        menuBar.getStyleClass().add("game-menu-bar");
 
         Button selectButton = new Button("Select Tool");
         selectButton.setOnAction(e -> selectTool(BuildTool.SELECT, selectButton));
-        selectButton.setStyle("-fx-background-color: lightblue;"); // selected by default
 
         Button roadButton = new Button("Build Road");
         roadButton.setText("Build Road ($" + (long) constructionCostManager.getRoadConstructionCost() + ")");
@@ -570,9 +585,16 @@ public class MainApp extends Application {
         buildButtons[4] = demolishButton;
         buildButtons[5] = upgradeButton;
 
-        VBox toolBar = new VBox(10, selectButton, roadButton, garageButton, stopButton, demolishButton, upgradeButton);
-        toolBar.setPadding(new Insets(10));
-        toolBar.setStyle("-fx-border-color: gray; -fx-background-color: #f0f0f0;");
+        for (Button buildButton : buildButtons) {
+            configureToolButton(buildButton);
+        }
+        demolishButton.getStyleClass().add("danger");
+        selectButton.getStyleClass().add("selected");
+
+        Label toolTitle = new Label("Build Tools");
+        toolTitle.getStyleClass().add("tool-title");
+        VBox toolBar = new VBox(10, toolTitle, selectButton, roadButton, garageButton, stopButton, demolishButton, upgradeButton);
+        toolBar.getStyleClass().addAll("side-panel", "tool-panel");
 
         infoPanel = new ObjectInfoPanel();
         infoPanel.setOnRouteEconomyDetailsRequested(() ->
@@ -712,6 +734,7 @@ public class MainApp extends Application {
                         }, simulationClock, garageStage);
                         garageStage.setScene(new Scene(garagePane, 340, 420));
                         garageStage.initOwner(stage);
+                        GameIconLoader.applyTo(garageStage);
                         garageStage.show();
                         break;
                     }
@@ -891,11 +914,20 @@ public class MainApp extends Application {
 
         // Right side panel with info panel and minimap
         VBox rightPanel = new VBox(10);
-        rightPanel.setPadding(new Insets(10));
-        rightPanel.setStyle("-fx-background-color: #f5f5f5;");
+        rightPanel.getStyleClass().add("right-sidebar");
         rightPanel.setPrefWidth(300);
         rightPanel.setMinWidth(280);
-        rightPanel.getChildren().addAll(infoPanel, minimap);
+
+        Label minimapTitle = new Label("Minimap");
+        minimapTitle.getStyleClass().add("section-title");
+        VBox minimapPanel = new VBox(8, minimapTitle, minimap);
+        minimapPanel.setAlignment(Pos.CENTER);
+        minimapPanel.getStyleClass().addAll("side-panel", "minimap-panel");
+        rightPanel.getChildren().addAll(infoPanel, minimapPanel);
+
+        BorderPane.setMargin(topLayout, new Insets(0, 0, 10, 0));
+        BorderPane.setMargin(toolBar, new Insets(0, 10, 0, 0));
+        BorderPane.setMargin(rightPanel, new Insets(0, 0, 0, 10));
 
         root.setTop(topLayout);
         root.setLeft(toolBar);
@@ -967,6 +999,7 @@ public class MainApp extends Application {
         checkBankruptcy.run();
 
         Scene scene = new Scene(root, 1200, 700);
+        applyGameStylesheet(scene);
         scene.setOnKeyPressed(e -> {
             if (gameOver.get()) {
                 return;
@@ -1014,7 +1047,7 @@ public class MainApp extends Application {
                 SavedGameState state = saveGamePersistence.loadById(selectedSave.id());
                 Scene loadedScene = createGameScene(stage, state, state.width(), state.height());
                 stage.setScene(loadedScene);
-                stage.setTitle("Mini Transport Tycoon - Game");
+                stage.setTitle(Branding.GAME_WINDOW_TITLE);
                 return true;
             } catch (SaveGameException e) {
                 showAlert(
@@ -1273,6 +1306,24 @@ public class MainApp extends Application {
         }
     }
 
+    private void applyGameStylesheet(Scene scene) {
+        String stylesheet = MainApp.class.getResource(GAME_UI_STYLESHEET).toExternalForm();
+        scene.getStylesheets().add(stylesheet);
+    }
+
+    private void configureToolButton(Button button) {
+        button.getStyleClass().add("tool-button");
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setFocusTraversable(false);
+    }
+
+    private void setStyleState(javafx.scene.Node node, String removeClass, String addClass) {
+        node.getStyleClass().remove(removeClass);
+        if (!node.getStyleClass().contains(addClass)) {
+            node.getStyleClass().add(addClass);
+        }
+    }
+
     /**
      * Selects a build tool and updates the UI to reflect the selection.
      *
@@ -1281,14 +1332,13 @@ public class MainApp extends Application {
      */
     private void selectTool(BuildTool tool, Button selectedButton) {
         currentTool = tool;
-        // Reset all button styles
+        // Reset all button states
         for (var node : ((VBox) selectedButton.getParent()).getChildren()) {
             if (node instanceof Button btn) {
-                btn.setStyle("");
+                btn.getStyleClass().remove("selected");
             }
         }
-        // Highlight selected button
-        selectedButton.setStyle("-fx-background-color: lightblue;");
+        selectedButton.getStyleClass().add("selected");
 
         infoPanel.setStatus("Mode: " + tool.name());
         infoPanel.setError("");

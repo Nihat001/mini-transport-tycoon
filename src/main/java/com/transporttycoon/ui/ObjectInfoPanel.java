@@ -55,25 +55,29 @@ public class ObjectInfoPanel extends VBox {
     public ObjectInfoPanel() {
         setPadding(new Insets(UIStyles.PADDING_LARGE));
         setSpacing(UIStyles.SPACING_NORMAL);
-        setStyle(UIStyles.STYLE_PANEL);
+        getStyleClass().addAll("side-panel", "object-info-panel");
         setPrefWidth(250);
 
         titleLabel = new Label("Object Info");
-        titleLabel.setStyle(UIStyles.STYLE_TITLE_BOLD);
+        titleLabel.getStyleClass().add("panel-title");
 
         detailsLabel = new Label("Select a tile or object to view details...");
         detailsLabel.setWrapText(true);
+        detailsLabel.getStyleClass().add("info-details-text");
+        detailsLabel.setMaxWidth(Double.MAX_VALUE);
 
         statusLabel = new Label("Mode: SELECT");
-        statusLabel.setStyle(UIStyles.STYLE_LABEL_MUTED);
+        statusLabel.setWrapText(true);
+        statusLabel.getStyleClass().addAll("info-message", "status-message");
 
         errorLabel = new Label();
-        errorLabel.setStyle(UIStyles.STYLE_ERROR);
+        errorLabel.setWrapText(true);
+        errorLabel.getStyleClass().add("info-message");
 
         economyExpanded = true;
         economyDetailsToggle = new ToggleButton();
         economyDetailsToggle.setSelected(true);
-        economyDetailsToggle.setStyle(UIStyles.STYLE_BUTTON_DEFAULT + " -fx-font-size: " + UIStyles.FONT_SIZE_SMALL + ";");
+        economyDetailsToggle.setMaxWidth(Double.MAX_VALUE);
         updateEconomyToggleText();
         economyDetailsToggle.setOnAction(e -> {
             economyExpanded = economyDetailsToggle.isSelected();
@@ -83,7 +87,6 @@ public class ObjectInfoPanel extends VBox {
 
         routeEconomyDetailsButton = new Button("Route Economy Details");
         routeEconomyDetailsButton.setMaxWidth(Double.MAX_VALUE);
-        routeEconomyDetailsButton.setStyle(UIStyles.STYLE_BUTTON_DEFAULT);
         routeEconomyDetailsButton.setOnAction(e -> {
             if (onRouteEconomyDetailsRequested != null) {
                 onRouteEconomyDetailsRequested.run();
@@ -92,17 +95,25 @@ public class ObjectInfoPanel extends VBox {
 
         economyLabel = new Label();
         economyLabel.setWrapText(true);
-        economyLabel.setStyle(UIStyles.STYLE_LABEL_SMALL + " -fx-text-fill: " + UIStyles.TEXT_SECONDARY + ";");
+        economyLabel.getStyleClass().add("economy-text");
         setRouteEconomyValues(0.0, 0.0, 0.0, 0.0, 0, false);
+
+        Label economyHeader = new Label("Economy");
+        economyHeader.getStyleClass().add("section-title");
+        VBox economySection = new VBox(8, economyHeader, economyDetailsToggle, economyLabel, routeEconomyDetailsButton);
+        economySection.getStyleClass().add("info-section");
+
+        Label detailsHeader = new Label("Selection");
+        detailsHeader.getStyleClass().add("section-title");
+        VBox detailsSection = new VBox(6, detailsHeader, detailsLabel);
+        detailsSection.getStyleClass().add("info-section");
 
         getChildren().addAll(
                 titleLabel,
                 statusLabel,
                 errorLabel,
-                economyDetailsToggle,
-                economyLabel,
-                routeEconomyDetailsButton,
-                detailsLabel);
+                economySection,
+                detailsSection);
     }
 
     public void setOnRouteEconomyDetailsRequested(Runnable onRouteEconomyDetailsRequested) {
@@ -347,10 +358,10 @@ public class ObjectInfoPanel extends VBox {
     public void setStatus(String status) {
         if (status == null || status.trim().isEmpty()) {
             statusLabel.setText("Ready");
-            statusLabel.setStyle("-fx-font-size: " + UIStyles.FONT_SIZE_NORMAL + "; -fx-text-fill: " + UIStyles.TEXT_SECONDARY + "; -fx-font-style: italic;");
+            setMessageState(statusLabel, "muted-message");
         } else {
             statusLabel.setText(status);
-            statusLabel.setStyle(UIStyles.STYLE_STATUS);
+            setMessageState(statusLabel, "status-message");
         }
     }
 
@@ -363,12 +374,12 @@ public class ObjectInfoPanel extends VBox {
     public void setError(String error) {
         if (error == null || error.trim().isEmpty()) {
             errorLabel.setText("");
-            errorLabel.setStyle(UIStyles.STYLE_ERROR);
+            setMessageState(errorLabel, null);
         } else {
             // Format error message to be more user-friendly
             String formattedError = formatErrorMessage(error);
-            errorLabel.setText("⚠ " + formattedError);
-            errorLabel.setStyle(UIStyles.STYLE_ERROR_HIGHLIGHT);
+            errorLabel.setText("Warning: " + formattedError);
+            setMessageState(errorLabel, "error-message");
         }
     }
 
@@ -380,9 +391,10 @@ public class ObjectInfoPanel extends VBox {
     public void setSuccess(String message) {
         if (message == null || message.trim().isEmpty()) {
             errorLabel.setText("");
+            setMessageState(errorLabel, null);
         } else {
-            errorLabel.setText("✓ " + message);
-            errorLabel.setStyle(UIStyles.STYLE_SUCCESS_HIGHLIGHT);
+            errorLabel.setText("Success: " + message);
+            setMessageState(errorLabel, "success-message");
         }
     }
 
@@ -429,7 +441,6 @@ public class ObjectInfoPanel extends VBox {
 
     private void renderEconomyValues() {
         StringBuilder info = new StringBuilder();
-        info.append("Economy\n");
         info.append("Balance: $").append((long) Math.floor(Math.max(0.0, economyBalance))).append("\n");
 
         if (economyExpanded) {
@@ -445,10 +456,9 @@ public class ObjectInfoPanel extends VBox {
         }
 
         economyLabel.setText(info.toString());
+        economyLabel.getStyleClass().remove("economy-alert");
         if (economyBankrupt) {
-            economyLabel.setStyle(UIStyles.STYLE_ERROR);
-        } else {
-            economyLabel.setStyle(UIStyles.STYLE_LABEL_SMALL + " -fx-text-fill: " + UIStyles.TEXT_SECONDARY + ";");
+            economyLabel.getStyleClass().add("economy-alert");
         }
     }
 
@@ -496,6 +506,13 @@ public class ObjectInfoPanel extends VBox {
     private String formatSignedMoney(double value) {
         String sign = value >= 0.0 ? "+" : "-";
         return sign + "$" + String.format("%.1f", Math.abs(value));
+    }
+
+    private void setMessageState(Label label, String stateClass) {
+        label.getStyleClass().removeAll("status-message", "muted-message", "error-message", "success-message");
+        if (stateClass != null && !label.getStyleClass().contains(stateClass)) {
+            label.getStyleClass().add(stateClass);
+        }
     }
 
     /**

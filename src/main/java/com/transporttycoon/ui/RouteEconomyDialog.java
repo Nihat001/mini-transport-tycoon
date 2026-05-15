@@ -5,6 +5,7 @@ import com.transporttycoon.engine.RouteEconomyTracker.RouteEconomySnapshot;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -21,6 +22,7 @@ import java.util.List;
  * Dialog that displays route-level revenue, running cost, and profit snapshots.
  */
 public class RouteEconomyDialog {
+    private static final String GAME_UI_STYLESHEET = "/styles/game-ui.css";
     private final Stage dialog;
 
     public RouteEconomyDialog(Stage owner, List<RouteEconomySnapshot> snapshots) {
@@ -47,24 +49,29 @@ public class RouteEconomyDialog {
         table.setItems(FXCollections.observableArrayList(snapshots));
 
         Label title = new Label("Route Economy Details");
-        title.setStyle(UIStyles.STYLE_HEADER_BOLD);
+        title.getStyleClass().add("panel-title");
 
         Button closeButton = new Button("Close");
         closeButton.setOnAction(event -> dialog.close());
 
         HBox header = new HBox(UIStyles.SPACING_NORMAL, title);
         header.setPadding(new Insets(UIStyles.PADDING_NORMAL));
+        header.getStyleClass().add("route-economy-header");
 
         HBox footer = new HBox(closeButton);
         footer.setPadding(new Insets(UIStyles.PADDING_NORMAL));
-        footer.setStyle("-fx-alignment: center-right;");
+        footer.setAlignment(Pos.CENTER_RIGHT);
+        footer.getStyleClass().add("route-economy-footer");
 
         BorderPane root = new BorderPane();
+        root.getStyleClass().add("route-economy-root");
         root.setTop(header);
         root.setCenter(table);
         root.setBottom(footer);
 
-        dialog.setScene(new Scene(root, 1080, 460));
+        Scene scene = new Scene(root, 1080, 460);
+        scene.getStylesheets().add(RouteEconomyDialog.class.getResource(GAME_UI_STYLESHEET).toExternalForm());
+        dialog.setScene(scene);
     }
 
     public void show() {
